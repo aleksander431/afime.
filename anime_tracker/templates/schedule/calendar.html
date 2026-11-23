@@ -2,15 +2,22 @@
 {% block title %}Календарь · Anime Tracker{% endblock %}
 {% block content %}
   <h1>Календарь</h1>
-  <p>Серии и премьеры из <a href="{% url 'my-list' %}">моего списка</a></p>
-  <nav class="catalog-tabs" aria-label="Неделя календаря">
-    <a href="{% url 'calendar' %}" {% if not next_week %}aria-current="page"{% endif %}>Эта неделя</a>
-    <a href="{% url 'calendar' %}?week=next" {% if next_week %}aria-current="page"{% endif %}>Следующая неделя</a>
-  </nav>
-  <p class="calendar-week">
-    <strong>{{ week_start|date:"j E" }} — {{ week_end|date:"j E Y" }}</strong>
-    <a href="{% url 'account' %}#id_zone" title="Изменить часовой пояс">{{ calendar_timezone }}</a>
-  </p>
+  <p>Серии и премьеры из <a href="{% url 'my-list' %}">моего списка</a> и его продолжений</p>
+  <div class="calendar-toolbar">
+    <nav class="calendar-navigation" aria-label="Месяц календаря">
+      {% if previous_month %}
+        <a class="calendar-arrow" href="?month={{ previous_month|date:'Y-m' }}" aria-label="Предыдущий месяц"><span aria-hidden="true">‹</span></a>
+      {% endif %}
+      <h2 id="calendar-month">{{ month|date:"F Y"|capfirst }}</h2>
+      {% if next_month %}
+        <a class="calendar-arrow" href="?month={{ next_month|date:'Y-m' }}" aria-label="Следующий месяц"><span aria-hidden="true">›</span></a>
+      {% endif %}
+    </nav>
+    <div class="calendar-options">
+      {% if not current_month %}<a href="{% url 'calendar' %}">Текущий месяц</a>{% endif %}
+      <a href="{% url 'account' %}#id_zone" title="Изменить часовой пояс">{{ calendar_timezone }}</a>
+    </div>
+  </div>
 
   {% if problem %}
     <div class="catalog-notice" role="status">
@@ -20,34 +27,39 @@
     </div>
   {% endif %}
 
+  <div class="calendar-days">
+    {% for weekday in weekdays %}<span class="calendar-weekday">{{ weekday }}</span>{% endfor %}
+    {% for day in leading_days %}<span class="calendar-blank" aria-hidden="true"></span>{% endfor %}
+    {% for day, events in days.items %}
+      <div class="calendar-day{% if day == today %} calendar-day-today{% endif %}{% if events %} calendar-day-has-events{% endif %}" data-calendar-day="{{ day|date:'Y-m-d' }}">
+        <div class="calendar-cell-heading">
+          <time class="calendar-date" datetime="{{ day|date:'Y-m-d' }}" title="{{ day|date:'l, j E'|capfirst }}"{% if day == today %} aria-current="date"{% endif %}>{{ day.day }}</time>
+          {% if day == today %}<span class="calendar-today-label">Сегодня</span>{% endif %}
+          {% if events %}
+            <a class="calendar-day-jump" href="#agenda-{{ day|date:'Y-m-d' }}" aria-label="{{ day|date:'j E' }}, выпуски"{% if day == today %} aria-current="date"{% endif %}>{{ day.day }}</a>
+          {% endif %}
+        </div>
+        {% if events %}
+          <div class="calendar-cell-events">{% include "schedule/events.html" with events=events only %}</div>
+        {% endif %}
+      </div>
+    {% endfor %}
+    {% for day in trailing_days %}<span class="calendar-blank" aria-hidden="true"></span>{% endfor %}
+  </div>
+
   {% if has_events %}
-    <div class="calendar-days">
+    <div class="calendar-agenda">
       {% for day, events in days.items %}
-          <section class="calendar-day{% if not events %} calendar-day-empty{% endif %}{% if day == today %} calendar-day-today{% endif %}" aria-labelledby="day-{{ day|date:'Y-m-d' }}">
-            <h2 id="day-{{ day|date:'Y-m-d' }}">
-              <time datetime="{{ day|date:'Y-m-d' }}">{{ day|date:"l, j E"|capfirst }}</time>
-              {% if day == today %}<span>Сегодня</span>{% endif %}
-            </h2>
-            {% if events %}<ul class="calendar-events">
-              {% for event in events %}
-                <li>
-                  {% include "catalog/thumb.html" with anime=event.anime only %}
-                  <div>
-                  <a href="{% url 'anime-detail' event.anime.pk %}">{{ event.anime.title }}</a>
-                  <p>
-                    {{ event.label }}
-                    {% if event.at %} · <time datetime="{{ event.at|date:'c' }}">{{ event.at|time:"H:i" }}</time>{% endif %}
-                    {% if event.awaiting_confirmation %} · Ждём подтверждения выхода{% endif %}
-                  </p>
-                  </div>
-                </li>
-              {% endfor %}
-            </ul>{% endif %}
+        {% if events %}
+          <section class="calendar-day" id="agenda-{{ day|date:'Y-m-d' }}">
+            <h3><time datetime="{{ day|date:'Y-m-d' }}">{{ day|date:"l, j E"|capfirst }}</time></h3>
+            {% include "schedule/events.html" with events=events only %}
           </section>
+        {% endif %}
       {% endfor %}
     </div>
   {% else %}
-    <p>На эту неделю в списке нет известных дат выхода.</p>
+    <p class="calendar-empty">На этот месяц в списке нет известных дат выхода.</p>
   {% endif %}
 
   {% if pending %}

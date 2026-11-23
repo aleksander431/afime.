@@ -126,7 +126,7 @@ def list_animes(owner, tab, query, order):
     ratings = AnimeRating.objects.filter(user=owner, anime_id=OuterRef("pk"))
     animes = Anime.objects.filter(pk__in=selected.values("anime_id")).only(
         "shikimori_id", "name", "russian", "english", "japanese", "synonyms", "kind", "poster_url",
-        "episodes", "episodes_aired", "status",
+        "episodes", "episodes_aired", "status", "score",
     ).annotate(
         my_status=Subquery(entries.filter(anime_id=OuterRef("pk")).values("status")),
         my_rating=Subquery(ratings.values("value")),
@@ -166,7 +166,7 @@ def my_list(request):
     labels = dict(ViewingStatus.choices)
     undo = request.session.get("episode_undo")
     for anime in page:
-        anime.my_status_label = labels.get(anime.my_status, "")
+        anime.card_list_status = labels.get(anime.my_status, "")
         anime.undo_episode = undo[1] if undo and undo[0] == anime.pk else None
 
     def link(**changes):

@@ -71,7 +71,7 @@ gh auth login --hostname github.com --web
 
 ```bash
 cd ~/afime
-gh api 'repos/aleksander431/afime./contents/scripts/update-ubuntu.sh?ref=v0.1.0' \
+gh api 'repos/aleksander431/afime./contents/scripts/update-ubuntu.sh' \
   -H 'Accept: application/vnd.github.raw+json' > scripts/update-ubuntu.sh.tmp \
   && mv scripts/update-ubuntu.sh.tmp scripts/update-ubuntu.sh
 ```
@@ -80,6 +80,12 @@ gh api 'repos/aleksander431/afime./contents/scripts/update-ubuntu.sh?ref=v0.1.0'
 
 ```bash
 bash scripts/update-ubuntu.sh
+```
+
+Если Docker на сервере запускается через `sudo`, запускай скрипт под тем же пользователем, под которым выполнил `gh auth login`. Переменная `AFIME_DOCKER_SUDO` добавляет `sudo` к командам Docker.
+
+```bash
+AFIME_DOCKER_SUDO=1 bash scripts/update-ubuntu.sh
 ```
 
 Скрипт скачивает исходники в `releases/`, применяет миграции и ждёт запуска сервисов. Он использует действующий `.env` и имя проекта Compose, поэтому аккаунты, прогресс и индекс JacRed сохраняются. Если при первой установке ты выбрал другое имя проекта, задай его в `AFIME_COMPOSE_PROJECT`. Чтобы установить конкретный релиз, передай его тег, например `bash scripts/update-ubuntu.sh v0.1.0`. [Загрузка исходников релиза](https://cli.github.com/manual/gh_release_download)

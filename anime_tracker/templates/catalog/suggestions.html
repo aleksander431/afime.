@@ -1,0 +1,21 @@
+<ul data-search-options>
+  {% for anime in listing.animes %}
+    <li role="presentation">
+      <a class="site-search-option" id="site-search-option-{{ anime.pk }}" href="{% url 'anime-detail' anime.pk %}"
+         role="option" aria-selected="false" tabindex="-1">
+        {% include "catalog/thumb.html" with anime=anime only %}
+        <span>
+          <strong>{{ anime.title }}</strong>
+          {% if anime.kind or anime.aired_on %}
+            <small>{% if anime.kind %}{{ anime.kind_label }}{% endif %}{% if anime.kind and anime.aired_on %} · {% endif %}{{ anime.aired_on|slice:":4" }}</small>
+          {% endif %}
+        </span>
+      </a>
+    </li>
+  {% endfor %}
+</ul>
+{% if listing.problem %}
+  <p data-search-message>{% if listing.animes %}Показаны доступные совпадения.{% else %}Поиск временно недоступен.{% endif %}</p>
+{% elif not listing.animes %}
+  <p data-search-message>Ничего не найдено.</p>
+{% endif %}

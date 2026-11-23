@@ -18,14 +18,25 @@
         <a class="site-brand" href="{% url 'home' %}" aria-label="afime · Главная"><span aria-hidden="true"></span>afime</a>
         {% if user.is_authenticated %}
           {% if current != "catalog" %}
-            <form class="site-search" method="get" action="{% url 'catalog' %}" role="search">
-              <input type="search" name="q" aria-label="Название аниме" placeholder="Найти аниме" maxlength="150" required>
+            <form class="site-search" method="get" action="{% url 'catalog' %}" role="search" data-search-suggestions="{% url 'catalog-suggestions' %}">
+              <input type="search" name="q" aria-label="Название аниме" placeholder="Найти аниме" maxlength="150" autocomplete="off" required>
               <button type="submit">Поиск</button>
+              <div class="site-search-popup" data-search-popup hidden>
+                <ul id="site-search-results" role="listbox" aria-label="Совпадения по названию"></ul>
+                <p class="site-search-status" data-search-status role="status"></p>
+                <a class="site-search-all" data-search-all href="{% url 'catalog' %}">Все результаты <span aria-hidden="true">›</span></a>
+              </div>
             </form>
+            <script src="{% static 'search-suggestions.js' %}" defer></script>
           {% endif %}
           <div class="site-personal">
             {% include "notifications/nav.html" %}
-            <a href="{% url 'account' %}"{% if current == "account" %} aria-current="page"{% endif %}>Аккаунт</a>
+            <a class="site-icon-link" href="{% url 'account' %}" aria-label="Аккаунт" title="Аккаунт"{% if current == "account" %} aria-current="page"{% endif %}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="7.5" r="3.5"/>
+                <path d="M5 21v-2a7 7 0 0 1 14 0v2"/>
+              </svg>
+            </a>
           </div>
         {% elif current != "login" %}
           <a class="site-sign-in" href="{% url 'login' %}">Войти</a>

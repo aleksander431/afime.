@@ -6,11 +6,11 @@ from urllib.error import HTTPError
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .catalog import PAGE_SIZE
+from .catalog import PAGE_SIZE, SUGGEST_LIMIT
 from .models import Anime, AnimeRelation, CalendarPreference, CatalogPage, ListEntry
 
 
@@ -50,6 +50,41 @@ class CatalogTests(TestCase):
 
     def request_variables(self):
         return json.loads(self.api.call_args.args[0].data)["variables"]
+
+    def test_search_suggestions_are_limited_cached_and_link_to_title_cards(self):
+        url = reverse("catalog-suggestions")
+        self.assertEqual(Client().get(url, {"q": "Монолог"}).status_code, 302)
+        self.assertEqual(self.client.get(url, {"q": "М"}).status_code, 400)
+        self.assertEqual(self.client.get(url, {"q": "x" * 151}).status_code, 400)
+        self.api.assert_not_called()
+
+        rows = [anime_row(identifier=pk) for pk in range(1, SUGGEST_LIMIT + 3)]
+        rows[0]["poster"] = {"mainUrl": "https://example.test/poster.webp"}
+        self.api.return_value = api_response([rows[0], *rows])
+        result = self.client.get(url, {"q": "  Монолог   фармацевта "})
+        self.assertEqual(result.headers["X-Afime-Fragment"], "search")
+        self.assertContains(result, 'role="option"', count=SUGGEST_LIMIT)
+        self.assertContains(result, 'src="https://example.test/poster.webp"')
+        self.assertContains(result, reverse("anime-detail", args=[1]))
+        self.assertContains(result, "Сериал · 2023")
+        self.assertNotContains(result, "Каталог аниме")
+        self.assertEqual(self.request_variables(), {"search": "Монолог фармацевта", "limit": SUGGEST_LIMIT})
+        self.assertContains(self.client.get(url, {"q": "монолог фармацевта"}), "Монолог фармацевта")
+        self.api.assert_called_once()
+        self.assertFalse(Anime.objects.exists())
+
+    def test_search_suggestions_use_saved_titles_when_shikimori_is_unavailable(self):
+        saved = Anime.objects.create(
+            pk=101, russian="Записки аптекаря", synonyms=["Apothecary Notes"], synced_at=timezone.now(),
+        )
+        self.api.side_effect = HTTPError("https://example.test/api", 500, "", {}, BytesIO())
+        url = reverse("catalog-suggestions")
+        result = self.client.get(url, {"q": "Apothecary Notes"})
+        self.assertContains(result, saved.title)
+        self.assertContains(result, "Показаны доступные совпадения.")
+        self.api.side_effect = None
+        self.api.return_value = api_response([])
+        self.assertContains(self.client.get(url, {"q": "Другое название"}), "Ничего не найдено.")
 
     def test_browse_starts_with_ongoing_and_uses_saved_page(self):
         url = reverse("catalog")

@@ -19,29 +19,32 @@
 .catalog-dated { display: flex; gap: .45rem; align-items: center; margin-top: .65rem; }
 .catalog-dated input { width: auto; margin: 0; }
 .anime-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10.25rem, 100%), 1fr)); gap: 1rem; }
-.anime-card, .sequel-card { min-width: 0; }
+.anime-card, .sequel-card, .library-card { min-width: 0; }
 .anime-card-cover { position: relative; }
 .card-score, .card-personal-status { position: absolute; padding: .12rem .38rem; border-radius: .35rem; font-weight: 700; font-size: .72rem; }
 .card-score { inset: .36rem .36rem auto auto; color: #2b2113; background: var(--highlight); }
 .card-personal-status { inset: auto auto .36rem .36rem; color: var(--accent); background: #132d25ed; }
-.anime-card > a, .sequel-card-main { display: block; color: inherit; text-decoration: none; }
-.anime-card > a, .sequel-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.anime-card > a, .sequel-card-main, .library-card-main { display: block; color: inherit; text-decoration: none; }
+.anime-card > a, .sequel-card, .library-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .anime-card > a { height: 100%; overflow: hidden; }
-.anime-card > a:hover, .anime-card > a:focus-visible, .sequel-card:hover, .sequel-card:focus-within { border-color: var(--accent); }
+.anime-card > a:hover, .anime-card > a:focus-visible,
+.sequel-card:hover, .sequel-card:focus-within, .library-card:hover, .library-card:focus-within { border-color: var(--accent); }
 .poster, .cover-thumb { aspect-ratio: 2 / 3; display: grid; place-items: center; text-align: center; background: linear-gradient(146deg, #344d49, #253135 58%, #1a2328); color: var(--muted); font-size: .8rem; overflow: hidden; }
 .poster img, .cover-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .cover-thumb { width: 2.25rem; border-radius: .28rem; }
 .anime-card-text { padding: .7rem .75rem .82rem; }
-.anime-card h2, .sequel-card h2 {
+.anime-card h2, .library-card h2, .sequel-card h2, .sequel-card-footer a {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
+}
+.anime-card h2, .sequel-card h2, .library-card h2 {
   font-size: .98rem;
   line-height: 1.3;
   margin: 0 0 .35rem;
 }
-.anime-card p { font-size: .78rem; color: var(--muted); margin: .16rem 0 0; }
+.anime-card p, .library-card p { font-size: .78rem; color: var(--muted); margin: .16rem 0 0; }
 .anime-card .card-relation { color: var(--accent); }
 .catalog-pagination { justify-content: center; margin-top: 1.2rem; }
 .catalog-more { display: flex; justify-content: center; margin-top: 1rem; }
@@ -76,6 +79,8 @@
 .resume-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .65rem; }
 .resume-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .75rem; width: 100%; height: 100%; background: var(--surface); border-color: var(--line); color: var(--text); text-align: left; }
 .resume-card progress { width: 100%; height: .35rem; accent-color: var(--accent); }
+.resume-carousel { position: relative; }
+.resume-clear { font-size: .86rem; }
 .resume-strip {
   grid-template-columns: none;
   grid-auto-flow: column;
@@ -83,11 +88,12 @@
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scroll-padding-inline: .35rem;
-  scrollbar-color: var(--muted) transparent;
-  padding: .35rem .35rem .55rem;
+  scrollbar-width: none;
+  padding: .35rem;
 }
-.resume-strip > li { min-width: 0; scroll-snap-align: start; }
-.resume-strip form { height: 100%; }
+.resume-strip::-webkit-scrollbar { display: none; }
+.resume-strip > li { min-width: 0; position: relative; scroll-snap-align: start; }
+.resume-strip > li > form:first-child { height: 100%; }
 .resume-card-copy { align-self: start; }
 .resume-card-copy strong {
   display: -webkit-box;
@@ -96,55 +102,110 @@
   overflow: hidden;
   line-height: 1.3;
   min-height: 2.6em;
+  padding-inline-end: 1.55rem;
 }
+.resume-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .resume-card-copy progress { display: block; margin-top: .45rem; }
+.resume-dismiss { position: absolute; inset: .25rem .25rem auto auto; }
+.resume-dismiss button, .resume-arrow {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-color: var(--line);
+  background: var(--panel-raised);
+  color: var(--text);
+}
+.resume-dismiss button { width: 2rem; height: 2rem; font-size: 1.1rem; line-height: 1; }
+.resume-dismiss button:hover { color: var(--danger); border-color: var(--danger); }
+.resume-arrow {
+  position: absolute;
+  inset-block-start: 50%;
+  z-index: 1;
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+.resume-arrow-back { inset-inline-start: -.45rem; }
+.resume-arrow-forward { inset-inline-end: -.45rem; }
+.resume-arrow span { width: .55rem; height: .55rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.resume-arrow-back span { transform: rotate(135deg); }
+.resume-arrow[aria-disabled="true"] { opacity: .45; cursor: default; }
+.resume-arrow:not([aria-disabled="true"]):hover { color: var(--accent); border-color: var(--accent); }
 
-.calendar-week { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; }
-.calendar-week a, .calendar-day h2 span { font-size: .82rem; color: var(--muted); }
-.calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
-.calendar-day { padding: .75rem .65rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); min-width: 0; min-height: 8rem; }
+.calendar-toolbar, .calendar-navigation, .calendar-options { display: flex; align-items: center; }
+.calendar-toolbar { flex-wrap: wrap; justify-content: space-between; gap: .65rem 1rem; margin: 1.25rem 0 .8rem; }
+.calendar-navigation { gap: .65rem; }
+.calendar-navigation h2 { margin: 0; font-size: clamp(1.2rem, 3vw, 1.55rem); }
+.calendar-arrow {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.45rem;
+  line-height: 1;
+  text-decoration: none;
+}
+.calendar-arrow:hover { color: var(--accent); border-color: var(--accent); }
+.calendar-options { flex-wrap: wrap; gap: .45rem 1rem; font-size: .85rem; }
+.calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .45rem; }
+.calendar-weekday { padding-block: .15rem; color: var(--muted); text-align: center; font-size: .82rem; font-weight: 650; }
+.calendar-day { padding: .65rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); min-width: 0; }
+.calendar-days .calendar-day { min-height: 5.3rem; }
+.calendar-blank { border: 1px dashed var(--line); border-radius: .65rem; opacity: .5; }
+.calendar-cell-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; }
+.calendar-date { font-weight: 700; }
+.calendar-today-label { color: var(--accent); font-size: .72rem; }
 .calendar-day-today { border-color: #5a9d88; background: var(--accent-panel); }
-.calendar-day-today h2 { color: var(--accent); }
-.calendar-day h2 { margin: 0; font-size: 1rem; }
-.calendar-day h2 span { display: block; margin-top: .2rem; font-weight: 400; }
+.calendar-day-today .calendar-date { color: var(--accent); }
+.calendar-day h2, .calendar-day h3 { margin: 0; font-size: 1rem; }
 .calendar-events { list-style: none; padding: 0; margin: .35rem 0 0; }
 .calendar-events li { display: flex; align-items: flex-start; gap: .4rem; padding: .55rem 0; overflow-wrap: anywhere; }
+.calendar-events li > div { min-width: 0; }
 .calendar-events .cover-thumb { width: 1.5rem; flex: 0 0 1.5rem; }
 .calendar-events a { font-size: .86rem; }
 .calendar-events li + li { border-top: 1px solid var(--line); }
 .calendar-events p { margin: .15rem 0 0; font-size: .76rem; color: var(--muted); }
-.calendar-pending { margin-top: 1rem; min-height: 0; }
+.calendar-agenda, .calendar-day-jump { display: none; }
+.calendar-empty, .calendar-pending { margin-top: 1rem; }
 .notification-list { display: grid; gap: .6rem; max-width: 52rem; list-style: none; padding: 0; }
 .notification { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: .65rem; padding: .8rem 1rem; overflow-wrap: anywhere; }
 .notification-read { border-left-color: var(--line); }
 .notification p { margin: .2rem 0; }
 .notification time, .notification form:last-child { font-size: .83rem; color: var(--muted); }
-.sequel-card { position: relative; }
-.sequel-card-main { border-radius: inherit; }
-.sequel-card .anime-card-cover { overflow: hidden; border-radius: inherit; border-end-start-radius: 0; border-end-end-radius: 0; }
-.sequel-card .anime-card-text { padding-bottom: .45rem; }
+.sequel-card, .library-card { position: relative; }
+.sequel-card-main, .library-card-main { border-radius: inherit; }
+.sequel-card .anime-card-cover, .library-card .anime-card-cover { overflow: hidden; border-radius: inherit; border-end-start-radius: 0; border-end-end-radius: 0; }
+.sequel-card .anime-card-text, .library-card .anime-card-text { padding-bottom: .45rem; }
 .sequel-card h2 { margin-bottom: 0; }
 .sequel-card-footer { padding: 0 .75rem .75rem; overflow-wrap: anywhere; }
 .sequel-card-footer > p { margin: 0; font-size: .78rem; color: var(--muted); }
 .sequel-card-footer .sequel-links { margin: 0; }
 .sequel-card-footer .sequel-links li { padding: .45rem .5rem; }
 .sequel-card-footer .sequel-links li:last-child { margin-bottom: 0; }
-.sequel-card-footer a { font-size: .85rem; font-weight: 600; text-decoration: none; }
+.sequel-card-footer a { font-size: .85rem; font-weight: 600; line-height: 1.4; text-decoration: none; }
 .sequel-card-footer a:hover { text-decoration: underline; }
-.sequel-unsubscribe { position: absolute; inset: .4rem auto auto .4rem; }
-.sequel-unsubscribe button {
+.sequel-unsubscribe, .library-card-dismiss { position: absolute; inset: .4rem auto auto .4rem; }
+.card-dismiss {
   display: grid;
   place-items: center;
   width: 2.75rem;
   height: 2.75rem;
   padding: 0;
-  border-color: var(--line);
+  border: 1px solid var(--line);
+  border-radius: .55rem;
   background: var(--background);
   color: var(--text);
   font-size: 1.4rem;
+  font-weight: 700;
   line-height: 1;
+  text-decoration: none;
 }
-.sequel-unsubscribe button:hover { color: var(--danger); border-color: var(--danger); }
+.card-dismiss:hover { color: var(--danger); border-color: var(--danger); }
 .personal-sequels p { margin: .45rem 0; }
 .sequel-links { margin: .6rem 0; }
 .personal-sequels { grid-column: 1 / -1; }
@@ -233,14 +294,10 @@
 .episode-forms input[type="number"] { width: 6rem; padding: .45rem .55rem; }
 .library-search { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, .5fr) auto; gap: .55rem; align-items: end; }
 .library-sidebar { display: grid; gap: .2rem; align-content: start; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .5rem; }
-.library-list { list-style: none; padding: 0; margin: 0; }
-.library-list li { display: grid; grid-template-columns: 3.7rem minmax(0, 1fr) auto; align-items: center; gap: .9rem; margin-bottom: .55rem; padding: .7rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--surface); }
-.library-poster .cover-thumb { width: 100%; border-radius: .45rem; }
-.library-list h2 { margin: 0 0 .25rem; font-size: 1rem; overflow-wrap: anywhere; }
-.library-list p { margin: .1rem 0; font-size: .85rem; color: var(--muted); }
-.library-row-actions { display: grid; gap: .35rem; justify-items: start; font-size: .85rem; }
-.library-row-actions:empty { display: none; }
-.library-row-actions button { padding: 0; color: var(--accent); background: transparent; text-decoration: underline; }
+.library-card { overflow-wrap: anywhere; }
+.library-card-footer { padding: 0 .75rem .75rem; }
+.library-card-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
+.library-card-actions button { padding: .25rem .45rem; border-color: var(--line); color: var(--accent); background: var(--background); font-size: .78rem; }
 .player { margin-inline: auto; overflow-wrap: anywhere; }
 .watch-heading { display: flex; align-items: center; gap: .85rem; margin-bottom: 1rem; }
 .watch-heading .cover-thumb { width: 3rem; flex: 0 0 3rem; }
@@ -297,12 +354,28 @@
   .rating-stars:has(.rating-star:hover) .rating-star { color: var(--muted); }
   .rating-stars:has(.rating-star:hover) .rating-star:is(:hover, :has(~ .rating-star:hover)) { color: var(--highlight); }
 }
-@media (max-width: 71rem) {
-  .calendar-days { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
-  .calendar-day-empty { display: none; }
-}
 @media (max-width: 57rem) {
   .detail-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .calendar-days { gap: .3rem; }
+  .calendar-days .calendar-day { min-height: 2.65rem; padding: 0; }
+  .calendar-cell-heading { height: 100%; display: grid; place-items: center; }
+  .calendar-cell-events, .calendar-today-label, .calendar-day-has-events .calendar-date { display: none; }
+  .calendar-day-jump {
+    display: grid;
+    place-content: center;
+    gap: .18rem;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    line-height: 1;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+  }
+  .calendar-day-jump::after { content: ""; justify-self: center; width: .28rem; height: .28rem; border-radius: 50%; background: currentColor; }
+  .calendar-agenda { display: grid; gap: .5rem; margin-top: 1rem; }
+  .calendar-agenda section { scroll-margin-top: 1rem; }
+  .calendar-agenda section:target { border-color: var(--accent); }
 }
 @media (max-width: 49rem) {
   .home-lead, .catalog-layout, .library-layout { grid-template-columns: minmax(0, 1fr); }
@@ -324,13 +397,9 @@
   .detail-meta { grid-column: 1 / -1; }
   .detail-heading h1 { font-size: clamp(1.4rem, 5.7vw, 1.9rem); }
   .anime-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .calendar-days { grid-template-columns: minmax(0, 1fr); }
-  .calendar-day { min-height: 0; }
   .library-search { grid-template-columns: minmax(0, 1fr); }
   .catalog-query { grid-template-columns: minmax(0, 1fr) auto; }
   .catalog-query > div:first-child { grid-column: 1 / -1; }
   .catalog-toolbar .catalog-tabs a { padding-inline: .45rem; font-size: .85rem; }
-  .library-list li { grid-template-columns: 3.5rem minmax(0, 1fr); }
-  .library-row-actions { grid-column: 2; }
   .personal-actions { grid-template-columns: minmax(0, 1fr); }
 }

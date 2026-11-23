@@ -1,29 +1,38 @@
 from datetime import timedelta
 
+from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, connection
 from django.db.models import Q
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_safe
+from django.views.decorators.http import require_POST, require_safe
 
-from .models import Anime, ListEntry
+from .calendar_titles import calendar_animes
+from .models import Anime
 from .notifications import unread_for
-from .playback import recent_resumable
+from .playback import format_position, hide_resume, recent_resumable
 from .schedule import display_timezone, event_for
 
 
 def upcoming_for(user, local_now):
     start = local_now.date()
     end = start + timedelta(days=14)
-    followed = ListEntry.objects.filter(user=user).values("anime_id")
-    candidates = Anime.objects.filter(pk__in=followed).filter(
+    candidates = calendar_animes(user).filter(
         Q(status=Anime.Status.ANONS, aired_on__range=(start.isoformat(), end.isoformat()))
         | Q(status=Anime.Status.ONGOING, next_episode_at__gt=local_now, next_episode_at__lt=local_now + timedelta(days=15)),
     )
     events = [event for anime in candidates if (event := event_for(anime, local_now)) and event.day and event.day <= end]
     return sorted(events, key=lambda event: (event.day, event.at is None, event.at, event.anime.title.casefold()))[:4]
+
+
+def resume_cards(user):
+    recent = list(recent_resumable(user).select_related("state__anime")[:10])
+    for episode in recent:
+        episode.position_label = format_position(episode.position_seconds).zfill(5)
+        episode.duration_label = format_position(episode.duration_seconds).zfill(5)
+    return recent
 
 
 @never_cache
@@ -34,7 +43,7 @@ def home(request):
     user = request.user
     zone, auto_timezone = display_timezone(request)
     airing = list(Anime.objects.filter(status=Anime.Status.ONGOING).order_by("-popularity", "pk")[:9])
-    recent = recent_resumable(user).select_related("state__anime")[:10]
+    recent = resume_cards(user)
     new_episodes = unread_for(user).filter(stage__isnull=True).select_related("anime")[:4]
     with timezone.override(zone):
         return render(request, "accounts/home.html", {
@@ -42,6 +51,18 @@ def home(request):
             "new_episode_notices": new_episodes, "upcoming": upcoming_for(user, timezone.localtime()),
             "auto_timezone": auto_timezone,
         })
+
+
+@never_cache
+@login_required
+@require_POST
+def dismiss_resume(request, state_id=None):
+    hide_resume(request.user, state_id)
+    if request.headers.get("X-Afime-Fragment") == "resume":
+        response = render(request, "accounts/resume_shelf.html", {"recent": resume_cards(request.user)})
+        response.headers["X-Afime-Fragment"] = "resume"
+        return response
+    return redirect("home")
 
 
 @require_safe

@@ -2,6 +2,7 @@ import re
 from pathlib import PurePosixPath
 from time import time_ns
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import transaction
@@ -246,11 +247,28 @@ def resumable(owner):
     )
 
 
+def visible_resumable(owner):
+    return resumable(owner).filter(
+        Q(state__resume_hidden_through_run=0) | Q(playback_run__gt=F("state__resume_hidden_through_run")),
+    )
+
+
 def recent_resumable(owner):
     order = [F("last_played_at").desc(nulls_last=True), F("pk").desc()]
-    return resumable(owner).alias(
+    return visible_resumable(owner).alias(
         season_row=Window(RowNumber(), partition_by=F("state_id"), order_by=order),
     ).filter(season_row=1).order_by(*order)
+
+
+def hide_resume(owner, state_id=None):
+    # An open player may still save progress after its card is removed.
+    cutoff = time_ns()
+    states = ProgressState.objects.filter(user=owner)
+    if state_id is None:
+        states = states.filter(pk__in=visible_resumable(owner).values("state_id"))
+    else:
+        states = states.filter(pk=state_id)
+    states.filter(resume_hidden_through_run__lt=cutoff).update(resume_hidden_through_run=cutoff)
 
 
 @never_cache
@@ -310,4 +328,5 @@ def preference(request):
     PlaybackPreference.objects.update_or_create(
         user=request.user, defaults={"mark_on_end": request.POST.get("mark_on_end") == "1"},
     )
+    messages.success(request, "Настройки просмотра сохранены.")
     return redirect("account")

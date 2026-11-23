@@ -1,5 +1,10 @@
 {% if user.is_authenticated %}
-  <a href="{% url 'notifications' %}" {% if request.resolver_match.url_name == "notifications" %}aria-current="page"{% endif %}>
-    Уведомления{% if unread_notice_count %} <span class="notice-count" aria-label="Непрочитанных {{ unread_notice_count }}">{{ unread_notice_count }}</span>{% endif %}
+  <a class="site-icon-link" href="{% url 'notifications' %}" aria-label="Уведомления{% if unread_notice_count %}, непрочитанных {{ unread_notice_count }}{% endif %}" title="Уведомления"{% if request.resolver_match.url_name == "notifications" %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>
+    </svg>
+    {% if unread_notice_count %}
+      <span class="notice-count" aria-hidden="true">{% if unread_notice_count > 99 %}99+{% else %}{{ unread_notice_count }}{% endif %}</span>
+    {% endif %}
   </a>
 {% endif %}

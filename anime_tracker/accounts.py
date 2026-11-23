@@ -1,6 +1,7 @@
 import hashlib
 from datetime import timedelta
 
+from django.contrib import messages
 from django.contrib.auth import SESSION_KEY, get_user_model, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import SetPasswordForm, UserCreationForm
@@ -114,6 +115,7 @@ def set_timezone(request):
         CalendarPreference.objects.update_or_create(user=request.user, defaults={"timezone": name})
     else:
         CalendarPreference.objects.filter(user=request.user).delete()
+    messages.success(request, "Часовой пояс сохранён.")
     return redirect("account")
 
 

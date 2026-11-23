@@ -1,0 +1,44 @@
+<div data-resume-content>
+  {% if recent %}
+    <section class="home-section" aria-labelledby="continue-title">
+      <div class="section-heading">
+        <h2 id="continue-title" tabindex="-1">Продолжить просмотр</h2>
+        <form method="post" action="{% url 'resume-clear' %}" data-resume-action>
+          {% csrf_token %}
+          <button class="notice-link resume-clear" type="submit">Очистить</button>
+        </form>
+      </div>
+      <div class="resume-carousel">
+        <ul id="resume-strip" class="resume-grid resume-strip" tabindex="0" aria-labelledby="continue-title">
+          {% for episode in recent %}
+            <li>
+              <form method="post" action="{% url 'player-resume' episode.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="resume-card">
+                  {% include "catalog/thumb.html" with anime=episode.state.anime only %}
+                  <span class="resume-card-copy">
+                    <strong title="{{ episode.state.anime.title }}">{{ episode.state.anime.title }}</strong>
+                    <small>Серия {{ episode.number }} · <span class="resume-time">{{ episode.position_label }}{% if episode.duration_seconds %} из {{ episode.duration_label }}{% endif %}</span></small>
+                    {% if episode.duration_seconds %}
+                      <progress aria-label="Позиция просмотра" value="{{ episode.position_seconds }}" max="{{ episode.duration_seconds }}"></progress>
+                    {% endif %}
+                  </span>
+                </button>
+              </form>
+              <form class="resume-dismiss" method="post" action="{% url 'resume-dismiss' episode.state_id %}" data-resume-action>
+                {% csrf_token %}
+                <button type="submit" title="Убрать из продолжения просмотра" aria-label="Убрать «{{ episode.state.anime.title }}» из продолжения просмотра">
+                  <span aria-hidden="true">×</span>
+                </button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+        <button class="resume-arrow resume-arrow-back" type="button" data-resume-direction="-1"
+                aria-label="Предыдущие карточки" aria-controls="resume-strip" hidden><span aria-hidden="true"></span></button>
+        <button class="resume-arrow resume-arrow-forward" type="button" data-resume-direction="1"
+                aria-label="Следующие карточки" aria-controls="resume-strip" hidden><span aria-hidden="true"></span></button>
+      </div>
+    </section>
+  {% endif %}
+</div>

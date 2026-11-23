@@ -150,3 +150,40 @@ class SequelTests(TestCase):
         self.assertFalse(SequelSubscription.objects.exists())
         self.assertIn("Проверено подписанных тайтлов: 0", self.worker(1, related()))
         self.api.assert_called_once()
+
+    def test_scroll_load_returns_only_the_next_batch_of_own_subscriptions(self):
+        titles = [
+            Anime(pk=200 + index, russian=f"Подписка {index}", synced_at=NOW)
+            for index in range(26)
+        ]
+        Anime.objects.bulk_create(titles)
+        SequelSubscription.objects.bulk_create([
+            SequelSubscription(user=self.owner, anime=anime) for anime in titles[:-1]
+        ] + [SequelSubscription(user=self.other, anime=titles[-1])])
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+
+        first = client.get(self.page)
+        self.assertContains(first, 'class="sequel-card"', count=24)
+        self.assertContains(first, 'data-catalog-more="sequels"')
+        self.assertNotContains(first, "Страницы подписок")
+        self.assertNotContains(first, 'data-anime-id="200"')
+        next_url = self.page + first.context["next_page"]
+
+        last = client.get(next_url, headers={"X-Afime-Fragment": "sequels"})
+        self.assertEqual(last.headers["X-Afime-Fragment"], "sequels")
+        self.assertContains(last, 'class="sequel-card"', count=1)
+        self.assertContains(last, 'data-anime-id="200"')
+        self.assertNotContains(last, 'data-anime-id="225"')
+        self.assertNotContains(last, "data-catalog-next")
+        self.assertNotContains(last, "<h1>")
+        self.assertContains(client.get(next_url), "<h1>Продолжения</h1>")
+
+        self.assertRedirects(
+            client.post(
+                reverse("sequel-subscription", args=[200]), {"follow": "0", "back": "sequels"},
+                headers={"X-CSRFToken": client.cookies["csrftoken"].value},
+            ),
+            self.page,
+        )
+        self.assertFalse(SequelSubscription.objects.filter(user=self.owner, anime_id=200).exists())

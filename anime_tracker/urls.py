@@ -5,11 +5,13 @@ from django.urls import path
 from . import (
     accounts, catalog_views, data_views, episodes, library, mkv_player, notifications, playback, player, schedule, sequel_views,
 )
-from .views import health, home
+from .views import dismiss_resume, health, home
 
 
 urlpatterns = [
     path("", home, name="home"),
+    path("continue/dismiss/<int:state_id>/", dismiss_resume, name="resume-dismiss"),
+    path("continue/clear/", dismiss_resume, name="resume-clear"),
     path("healthz/", health, name="health"),
     path("admin/", admin.site.urls),
     path("accounts/login/", LoginView.as_view(template_name="accounts/login.html"), name="login"),
@@ -22,6 +24,7 @@ urlpatterns = [
     path("account/timezone/", accounts.set_timezone, name="calendar-timezone"),
     path("account/notifications/", notifications.preference, name="notification-preference"),
     path("catalog/", catalog_views.browse, name="catalog"),
+    path("catalog/suggestions/", catalog_views.suggestions, name="catalog-suggestions"),
     path("catalog/<int:anime_id>/", catalog_views.detail, name="anime-detail"),
     path("catalog/<int:anime_id>/personal/", library.change_personal, name="anime-personal"),
     path("catalog/<int:anime_id>/episodes/", episodes.change, name="episode-change"),

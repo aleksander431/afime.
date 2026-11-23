@@ -1,3 +1,4 @@
+from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -11,10 +12,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
 from .release_sync import ACTIVE, refresh
-from .models import Anime, CalendarPreference, ListEntry
+from . import sequel_sync
+from .calendar_titles import calendar_animes
+from .models import Anime, CalendarPreference
 
 
 TIMEZONE_COOKIE = "afime_timezone"
+WEEKDAYS = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
 
 def zone_info(name):
@@ -44,6 +48,7 @@ def timezone_choices():
 class CalendarTimezoneForm(forms.Form):
     zone = forms.CharField(
         label="Часовой пояс", max_length=64, required=False,
+        help_text="Если поле пустое, используется часовой пояс браузера.",
         widget=forms.TextInput(attrs={
             "list": "calendar-zones", "placeholder": "По часовому поясу браузера",
             "autocomplete": "off", "spellcheck": "false",
@@ -93,6 +98,39 @@ def event_for(anime, local_now):
     )
 
 
+def shift_month(month, offset):
+    year, index = divmod(month.year * 12 + month.month - 1 + offset, 12)
+    return date(year, index + 1, 1) if date.min.year <= year <= date.max.year else None
+
+
+def calendar_month(params, today):
+    if value := params.get("month"):
+        if len(value) == 7:
+            try:
+                return date.fromisoformat(f"{value}-01")
+            except ValueError:
+                pass
+    elif params.get("week") == "next":
+        today += timedelta(days=7 - today.weekday())
+    return today.replace(day=1)
+
+
+def refresh_calendar(user, now):
+    followed = calendar_animes(user, seed_at=now)
+    schedule = refresh(followed.filter(status__in=(*ACTIVE, "")), now)
+    if schedule.retry_at:
+        return followed, schedule.problem
+
+    relationships = sequel_sync.refresh(now, animes=followed, batches=1)
+    if not relationships.checked and not relationships.problem:
+        return followed, schedule.problem
+
+    expanded = calendar_animes(user, seed_at=now)
+    new_seasons = expanded.exclude(pk__in=followed).filter(status__in=(*ACTIVE, ""))
+    new_schedule = refresh(new_seasons, now)
+    return expanded, schedule.problem or new_schedule.problem or relationships.problem
+
+
 @never_cache
 @login_required
 @require_safe
@@ -101,12 +139,10 @@ def calendar(request):
     now = timezone.now()
     local_now = timezone.localtime(now, zone)
     today = local_now.date()
-    next_week = request.GET.get("week") == "next"
-    monday = today - timedelta(days=today.weekday()) + timedelta(days=7 if next_week else 0)
-    days = {monday + timedelta(days=offset): [] for offset in range(7)}
-    followed_ids = ListEntry.objects.filter(user=request.user).values("anime_id")
-    followed = Anime.objects.filter(pk__in=followed_ids)
-    problem = refresh(followed.filter(status__in=(*ACTIVE, "")), now).problem
+    month = calendar_month(request.GET, today)
+    first_weekday, length = monthrange(month.year, month.month)
+    days = {month.replace(day=number): [] for number in range(1, length + 1)}
+    followed, problem = refresh_calendar(request.user, now)
 
     pending = []
     latest = None
@@ -129,8 +165,10 @@ def calendar(request):
     pending.sort(key=lambda event: (not event.partial_date, event.partial_date, event.anime.title.casefold()))
     with timezone.override(zone):
         return render(request, "schedule/calendar.html", {
-            "days": days, "today": today, "week_start": monday,
-            "week_end": monday + timedelta(days=6), "next_week": next_week, "pending": pending,
+            "days": days, "today": today, "month": month, "weekdays": WEEKDAYS,
+            "leading_days": range(first_weekday), "trailing_days": range(-(first_weekday + length) % 7),
+            "previous_month": shift_month(month, -1), "next_month": shift_month(month, 1),
+            "current_month": month == today.replace(day=1), "pending": pending,
             "has_events": any(days.values()), "problem": problem, "latest": latest,
             "auto_timezone": auto_timezone, "calendar_timezone": str(zone),
         })

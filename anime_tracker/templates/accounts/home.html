@@ -8,14 +8,14 @@
           {% if featured.poster_url %}<img class="cover-backdrop" src="{{ featured.poster_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
           <div class="home-feature-copy">
             <p class="feature-status">{{ featured.status_label }} · {{ featured.kind_label }}</p>
-            <h1 id="home-title">{{ featured.title }}</h1>
+            <h1 id="home-title" tabindex="-1">{{ featured.title }}</h1>
             <p>{% include "catalog/episodes.html" with anime=featured only %}</p>
             <a class="catalog-button" href="{% url 'anime-detail' featured.pk %}">Открыть карточку</a>
           </div>
           {% include "catalog/poster.html" with anime=featured only %}
         {% else %}
           <div class="home-feature-copy">
-            <h1 id="home-title">Главная</h1>
+            <h1 id="home-title" tabindex="-1">Главная</h1>
             <a class="catalog-button" href="{% url 'catalog' %}">Открыть каталог</a>
           </div>
         {% endif %}
@@ -44,28 +44,11 @@
     </div>
 
     {% if recent %}
-      <section class="home-section" aria-labelledby="continue-title">
-        <div class="section-heading"><h2 id="continue-title">Продолжить просмотр</h2></div>
-        <ul class="resume-grid resume-strip" tabindex="0" aria-labelledby="continue-title">
-          {% for episode in recent %}
-            <li>
-              <form method="post" action="{% url 'player-resume' episode.pk %}">
-                {% csrf_token %}
-                <button type="submit" class="resume-card">
-                  {% include "catalog/thumb.html" with anime=episode.state.anime only %}
-                  <span class="resume-card-copy">
-                    <strong title="{{ episode.state.anime.title }}">{{ episode.state.anime.title }}</strong>
-                    <small>Серия {{ episode.number }}</small>
-                    {% if episode.duration_seconds %}
-                      <progress aria-label="Позиция просмотра" value="{{ episode.position_seconds }}" max="{{ episode.duration_seconds }}"></progress>
-                    {% endif %}
-                  </span>
-                </button>
-              </form>
-            </li>
-          {% endfor %}
-        </ul>
-      </section>
+      <div data-resume-panel>
+        {% include "accounts/resume_shelf.html" %}
+        <p class="catalog-load-status" data-resume-status role="status"></p>
+      </div>
+      <script src="{% static 'resume-strip.js' %}" defer></script>
     {% endif %}
 
     {% if airing %}

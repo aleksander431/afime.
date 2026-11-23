@@ -11,7 +11,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from . import catalog, release_sync
-from .models import Anime, Notification, ListEntry, SyncState
+from .models import Anime, Notification, ListEntry, NotificationPreference, SyncState
 from .test_catalog import anime_row, api_response
 
 
@@ -89,7 +89,20 @@ class NotificationTests(TestCase):
         notice = Notification.objects.get()
         self.assertEqual((notice.first_episode, notice.last_episode), (9, 9))
 
+    def test_profile_saves_both_notification_switches_with_one_submit(self):
+        NotificationPreference.objects.create(user=self.other)
+        url = reverse("notification-preference")
+        for checked, expected in (("new_episodes", (True, False)), ("sequels", (False, True))):
+            result = self.client.post(url, {"topic": "all", checked: "1"}, follow=True)
+            self.assertRedirects(result, reverse("account"))
+            self.assertContains(result, 'role="status">Настройки уведомлений сохранены.')
+            saved = NotificationPreference.objects.get(user=self.owner)
+            self.assertEqual((saved.new_episodes, saved.sequels), expected)
+        other = NotificationPreference.objects.get(user=self.other)
+        self.assertTrue(other.new_episodes and other.sequels)
+
     def test_catalog_and_calendar_observations_share_deduplication_with_worker(self):
+        Anime.objects.filter(pk=self.anime.pk).update(sequels_synced_at=NOW)
         self.run_worker(6)
         next_time = NOW + STEP
         catalog.publish_page([anime_row(
@@ -152,8 +165,12 @@ class NotificationTests(TestCase):
             self.client.post(reverse("notification-open", args=[mine.pk])),
             reverse("anime-detail", args=[self.anime.pk]) + "#my-episodes", fetch_redirect_response=False,
         )
-        self.assertEqual(self.client.get(inbox).context["unread_notice_count"], 1)
+        remaining = self.client.get(inbox)
+        self.assertEqual(remaining.context["unread_notice_count"], 1)
+        self.assertContains(remaining, f'href="{inbox}" aria-label="Уведомления, непрочитанных 1" title="Уведомления" aria-current="page"')
+        self.assertContains(remaining, '<span class="notice-count" aria-hidden="true">1</span>', html=True)
         self.assertRedirects(self.client.post(reverse("notifications-read-all")), inbox)
+        self.assertNotContains(self.client.get(inbox), 'class="notice-count"')
         another_mine.refresh_from_db()
         theirs.refresh_from_db()
         self.assertIsNotNone(another_mine.read_at)

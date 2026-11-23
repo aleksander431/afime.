@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import shikimori
@@ -15,6 +16,7 @@ from .sequel_delivery import publish_relations
 
 
 PAGE_SIZE = 24
+SUGGEST_LIMIT = 6
 BROWSE_AGE = timedelta(hours=2)
 SEARCH_AGE = timedelta(minutes=5)
 GENRE_AGE = timedelta(days=1)
@@ -120,6 +122,40 @@ def list_animes(variables, dated=False, sort_search=False):
             pk=key, defaults={"anime_ids": [anime.pk for anime in animes], "fetched_at": now, "has_next": has_next},
         )
     return Listing(animes, None if partial else now, has_next, PARTIAL if partial else "")
+
+
+def suggest_animes(query):
+    fingerprint = json.dumps([settings.SHIKIMORI_GRAPHQL_URL, query.casefold()])
+    key = "shikimori:suggestions:" + hashlib.sha256(fingerprint.encode()).hexdigest()
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    problem = ""
+    found = {}
+    try:
+        data, errors = shikimori.query(shikimori.SUGGEST_QUERY, {"search": query, "limit": SUGGEST_LIMIT})
+        rows = shikimori.anime_rows(data, errors)
+        problem = PARTIAL if errors else ""
+        for row in rows:
+            pk = shikimori.positive_id(row.get("id"))
+            fields = shikimori.metadata(row)
+            if pk and any(fields.get(field) for field in ("russian", "name", "english")):
+                found.setdefault(pk, Anime(pk=pk, **fields))
+    except shikimori.ShikimoriError:
+        problem = OUTAGE
+
+    animes = list(found.values())[:SUGGEST_LIMIT]
+    remaining = SUGGEST_LIMIT - len(animes)
+    if remaining:
+        local = Anime.objects.filter(
+            Q(russian__icontains=query) | Q(name__icontains=query) | Q(english__icontains=query)
+            | Q(japanese__icontains=query) | Q(synonyms__icontains=query),
+        ).exclude(pk__in=found).order_by("-popularity", "pk")[:remaining]
+        animes.extend(local)
+    result = Listing(animes, problem=problem)
+    cache.set(key, result, 20 if problem else int(SEARCH_AGE.total_seconds()))
+    return result
 
 
 def get_anime(anime_id):

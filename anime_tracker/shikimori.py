@@ -53,6 +53,15 @@ query Catalog(
     genres(entryType: Anime) @include(if: $includeGenres) { id name russian kind }
 }
 """
+SUGGEST_QUERY = """
+query AnimeSuggestions($search: String!, $limit: PositiveInt!) {
+    animes(search: $search, limit: $limit, order: popularity) {
+        id name russian english kind
+        airedOn { year month day }
+        poster { mainUrl }
+    }
+}
+"""
 DETAIL_QUERY = """
 query AnimeCard($id: String!) {
     animes(ids: $id, limit: 1) {

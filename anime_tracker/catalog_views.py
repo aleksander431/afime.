@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, QueryDict
+from django.http import Http404, HttpResponseBadRequest, QueryDict
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -72,6 +72,18 @@ def with_params(params, **changes):
         else:
             params[key] = value
     return "?" + params.urlencode()
+
+
+@never_cache
+@login_required
+@require_safe
+def suggestions(request):
+    query = " ".join(request.GET.get("q", "").split())
+    if not 2 <= len(query) <= 150:
+        return HttpResponseBadRequest()
+    response = render(request, "catalog/suggestions.html", {"listing": catalog.suggest_animes(query)})
+    response.headers["X-Afime-Fragment"] = "search"
+    return response
 
 
 @never_cache

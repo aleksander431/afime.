@@ -289,6 +289,47 @@ class PlaybackTests(TestCase):
         self.assertEqual(resumed.context["viewing"]["episode"], 6)
         self.assertEqual(resumed.context["resume_at"], 40)
 
+        clear = reverse("resume-clear")
+        self.assertEqual(self.client.get(clear).status_code, 405)
+        self.assertRedirects(self.client.post(clear), reverse("home"))
+        self.assertNotContains(self.client.get(reverse("home")), "Продолжить просмотр")
+        self.assertEqual(list(playback.recent_resumable(self.other)), [other_account_episode])
+        self.assertEqual(EpisodeProgress.objects.get(pk=latest_episode.pk).position_seconds, 40)
+
+    def test_dismiss_hides_the_season_until_a_new_playback_session_saves_progress(self):
+        token = self.watch().context["progress_token"]
+        self.assertEqual(self.save(token, position=408, duration=1440).status_code, 204)
+        record = EpisodeProgress.objects.get()
+        mapping = ReleaseFileMapping.objects.create(
+            state=record.state, number=2, info_hash=INFO_HASH, file_index=4,
+        )
+        EpisodeProgress.objects.create(
+            state=record.state, number=2, watched=False, position_seconds=55, last_file=mapping,
+            last_file_index=4,
+        )
+        home = self.client.get(reverse("home"))
+        self.assertContains(home, "06:48 из 24:00")
+        self.assertContains(home, "Очистить")
+        dismiss = reverse("resume-dismiss", args=[record.state_id])
+        self.assertContains(home, dismiss)
+
+        other = Client()
+        other.force_login(self.other)
+        self.assertRedirects(other.post(dismiss), reverse("home"))
+        self.assertContains(self.client.get(reverse("home")), "06:48 из 24:00")
+
+        update = self.client.post(dismiss, headers={"X-Afime-Fragment": "resume"})
+        self.assertEqual(update.headers["X-Afime-Fragment"], "resume")
+        self.assertContains(update, "data-resume-content")
+        self.assertNotContains(update, "Продолжить просмотр")
+        self.assertEqual(self.save(token, position=409, duration=1440, sequence=2).status_code, 204)
+        self.assertNotContains(self.client.get(reverse("home")), "Продолжить просмотр")
+
+        reopened = self.watch()
+        self.assertEqual(reopened.context["resume_at"], 409)
+        self.assertEqual(self.save(reopened.context["progress_token"], position=410, duration=1440).status_code, 204)
+        self.assertContains(self.client.get(reverse("home")), "06:50 из 24:00")
+
     def test_missing_torrent_is_readded_or_search_is_opened(self):
         token = self.watch().context["progress_token"]
         self.save(token, 67)

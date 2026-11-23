@@ -1,3 +1,4 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import Http404
@@ -61,8 +62,15 @@ def read_all(request):
 @login_required
 @require_POST
 def preference(request):
-    field = "sequels" if request.POST.get("topic") == "sequels" else "new_episodes"
+    topic = request.POST.get("topic")
+    if topic == "all":
+        fields = ("new_episodes", "sequels")
+    elif topic == "sequels":
+        fields = ("sequels",)
+    else:
+        fields = ("new_episodes",)
     NotificationPreference.objects.update_or_create(
-        user=request.user, defaults={field: request.POST.get(field) == "1"},
+        user=request.user, defaults={field: request.POST.get(field) == "1" for field in fields},
     )
+    messages.success(request, "Настройки уведомлений сохранены.")
     return redirect("account")

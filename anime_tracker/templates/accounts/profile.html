@@ -1,59 +1,91 @@
 {% extends "accounts/base.html" %}
+{% load static %}
 {% block title %}Мой аккаунт · Anime Tracker{% endblock %}
+{% block body_class %}account-page{% endblock %}
 {% block extra_head %}
-  <style>
-    .checkbox-preference { margin-block: 1.5rem; }
-    .checkbox-preference label { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .5rem; }
-    .checkbox-preference input { width: auto; }
-    .timezone-preference { margin-block: 1.5rem; }
-    .timezone-preference button { margin-top: .5rem; }
-  </style>
+  <link rel="stylesheet" href="{% static 'profile.css' %}">
 {% endblock %}
 {% block content %}
-  <h1>Мой аккаунт</h1>
-  <p>Вы вошли как <strong>{{ user.get_username }}</strong>.</p>
-  <p><a href="{% url 'catalog' %}">Каталог аниме</a></p>
-  <p><a href="{% url 'my-list' %}">Мой список</a></p>
-  <p><a href="{% url 'player' %}">Открыть плеер</a></p>
-  <p><a href="{% url 'account-data' %}">Экспорт и восстановление данных</a></p>
-  <form class="checkbox-preference" method="post" action="{% url 'playback-preference' %}">
-    {% csrf_token %}
-    <label><input type="checkbox" name="mark_on_end" value="1" {% if mark_on_end %}checked{% endif %}>
-      Отмечать серию просмотренной в конце видео
-    </label>
-    <button type="submit">Сохранить</button>
-  </form>
-  <form class="checkbox-preference" method="post" action="{% url 'notification-preference' %}">
-    {% csrf_token %}
-    <label><input type="checkbox" name="new_episodes" value="1" {% if new_episode_notifications %}checked{% endif %}>
-      Уведомлять о новых сериях
-    </label>
-    <button type="submit">Сохранить уведомления</button>
-  </form>
-  <form class="checkbox-preference" method="post" action="{% url 'notification-preference' %}">
-    {% csrf_token %}
-    <input type="hidden" name="topic" value="sequels">
-    <label><input type="checkbox" name="sequels" value="1" {% if sequel_notifications %}checked{% endif %}>
-      Уведомлять о продолжениях
-    </label>
-    <button type="submit">Сохранить уведомления о продолжениях</button>
-  </form>
-  <form class="timezone-preference" method="post" action="{% url 'calendar-timezone' %}">
-    {% csrf_token %}
-    {{ timezone_form.zone.label_tag }}
-    {{ timezone_form.zone }}
-    {{ timezone_form.zone.errors }}
-    <datalist id="calendar-zones">
-      {% for zone in timezones %}<option value="{{ zone }}">{% endfor %}
-    </datalist>
-    <button type="submit">Сохранить часовой пояс</button>
-  </form>
-  {% if user.is_staff %}
-    <p><a href="{% url 'admin:index' %}">Управление аккаунтами</a></p>
-    {% if perms.anime_tracker.view_integrationcheck %}<p><a href="{% url 'admin:integrations' %}">Интеграции</a></p>{% endif %}
-  {% endif %}
-  <form method="post" action="{% url 'logout' %}">
-    {% csrf_token %}
-    <button type="submit">Выйти</button>
-  </form>
+  <header class="account-heading">
+    <span class="account-avatar" aria-hidden="true">{{ user.get_username|slice:":1"|upper }}</span>
+    <div>
+      <h1>Мой аккаунт</h1>
+      <p>{{ user.get_username }}</p>
+    </div>
+    <form class="account-logout" method="post" action="{% url 'logout' %}">
+      {% csrf_token %}
+      <button type="submit">Выйти</button>
+    </form>
+  </header>
+
+  {% for message in messages %}
+    <p class="account-feedback" role="status">{{ message }}</p>
+  {% endfor %}
+
+  <div class="account-layout">
+    <div class="account-settings">
+      <section class="account-panel" aria-labelledby="playback-settings">
+        <h2 id="playback-settings">Просмотр</h2>
+        <form method="post" action="{% url 'playback-preference' %}">
+          {% csrf_token %}
+          <label class="account-switch">
+            <span>Отмечать серию просмотренной в конце видео</span>
+            <input type="checkbox" name="mark_on_end" value="1" role="switch"{% if mark_on_end %} checked{% endif %}>
+            <span class="account-switch-track" aria-hidden="true"></span>
+          </label>
+          <button class="account-save" type="submit" aria-label="Сохранить настройки просмотра">Сохранить</button>
+        </form>
+      </section>
+
+      <section class="account-panel" aria-labelledby="notification-settings">
+        <h2 id="notification-settings">Уведомления</h2>
+        <form method="post" action="{% url 'notification-preference' %}" aria-labelledby="notification-settings">
+          {% csrf_token %}
+          <input type="hidden" name="topic" value="all">
+          <label class="account-switch">
+            <span>Новые серии</span>
+            <input type="checkbox" name="new_episodes" value="1" role="switch"{% if new_episode_notifications %} checked{% endif %}>
+            <span class="account-switch-track" aria-hidden="true"></span>
+          </label>
+          <label class="account-switch">
+            <span>Продолжения</span>
+            <input type="checkbox" name="sequels" value="1" role="switch"{% if sequel_notifications %} checked{% endif %}>
+            <span class="account-switch-track" aria-hidden="true"></span>
+          </label>
+          <button class="account-save" type="submit">Сохранить уведомления</button>
+        </form>
+      </section>
+
+      <section class="account-panel" aria-labelledby="calendar-settings">
+        <h2 id="calendar-settings">Календарь</h2>
+        <form method="post" action="{% url 'calendar-timezone' %}">
+          {% csrf_token %}
+          {{ timezone_form.zone.label_tag }}
+          {{ timezone_form.zone }}
+          {{ timezone_form.zone.errors }}
+          <datalist id="calendar-zones">
+            {% for zone in timezones %}<option value="{{ zone }}">{% endfor %}
+          </datalist>
+          <p class="account-hint" id="{{ timezone_form.zone.auto_id }}_helptext">{{ timezone_form.zone.help_text }}</p>
+          <button class="account-save" type="submit">Сохранить часовой пояс</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="account-tools">
+      <section class="account-panel" aria-labelledby="account-data-heading">
+        <h2 id="account-data-heading">Мои данные</h2>
+        <a class="account-link" href="{% url 'account-data' %}">Экспорт и восстановление данных <span aria-hidden="true">›</span></a>
+      </section>
+      {% if user.is_staff %}
+        <section class="account-panel" aria-labelledby="account-admin-heading">
+          <h2 id="account-admin-heading">Администрирование</h2>
+          <a class="account-link" href="{% url 'admin:index' %}">Управление аккаунтами <span aria-hidden="true">›</span></a>
+          {% if perms.anime_tracker.view_integrationcheck %}
+            <a class="account-link" href="{% url 'admin:integrations' %}">Интеграции <span aria-hidden="true">›</span></a>
+          {% endif %}
+        </section>
+      {% endif %}
+    </div>
+  </div>
 {% endblock %}

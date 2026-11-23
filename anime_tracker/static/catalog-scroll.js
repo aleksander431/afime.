@@ -1,6 +1,7 @@
 (() => {
   const more = document.querySelector("[data-catalog-more]");
   if (!more || !window.fetch) return;
+  const fragment = more.dataset.catalogMore;
   const next = more.querySelector("[data-catalog-next]");
   const grid = document.querySelector("[data-catalog-items]");
   const status = document.querySelector("[data-catalog-status]");
@@ -21,12 +22,12 @@
     status.textContent = "";
     let observeAgain = false;
     try {
-      const response = await fetch(next.href, { headers: { "X-Afime-Fragment": "catalog" } });
+      const response = await fetch(next.href, { headers: { "X-Afime-Fragment": fragment } });
       if (response.redirected) {
-        status.textContent = "Чтобы продолжить, обнови каталог и войди в аккаунт.";
+        status.textContent = "Чтобы продолжить, обнови страницу и войди в аккаунт.";
         return;
       }
-      if (!response.ok || response.headers.get("X-Afime-Fragment") !== "catalog") {
+      if (!response.ok || response.headers.get("X-Afime-Fragment") !== fragment) {
         throw new Error("Catalog batch unavailable");
       }
 

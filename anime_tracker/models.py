@@ -193,6 +193,7 @@ class ProgressState(models.Model):
     version = models.PositiveBigIntegerField(default=0)
     playback_generation = models.PositiveBigIntegerField(default=0)
     preferred_dub = models.CharField(max_length=32, blank=True)
+    resume_hidden_through_run = models.PositiveBigIntegerField(default=0)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("user", "anime"), name="unique_progress_state")]

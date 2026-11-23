@@ -1,0 +1,15 @@
+<ul class="calendar-events">
+  {% for event in events %}
+    <li>
+      {% include "catalog/thumb.html" with anime=event.anime only %}
+      <div>
+        <a href="{% url 'anime-detail' event.anime.pk %}">{{ event.anime.title }}</a>
+        <p>
+          {{ event.label }}
+          {% if event.at %} · <time datetime="{{ event.at|date:'c' }}">{{ event.at|time:"H:i" }}</time>{% endif %}
+          {% if event.awaiting_confirmation %} · Ждём подтверждения выхода{% endif %}
+        </p>
+      </div>
+    </li>
+  {% endfor %}
+</ul>

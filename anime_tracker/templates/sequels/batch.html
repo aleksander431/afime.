@@ -1,0 +1,29 @@
+<ul class="anime-grid" data-catalog-items>
+  {% for subscription in sequel_page %}
+    {% with anime=subscription.anime %}
+      <li class="sequel-card" data-anime-id="{{ anime.pk }}">
+        <a class="sequel-card-main" href="{% url 'anime-detail' anime.pk %}">
+          {% include "catalog/card-cover.html" with anime=anime only %}
+          <div class="anime-card-text">
+            <h2 title="{{ anime.title }}">{{ anime.title }}</h2>
+          </div>
+        </a>
+        <div class="sequel-card-footer">
+          {% if anime.direct_sequels %}
+            {% include "sequels/links.html" with sequel_links=anime.direct_sequels only %}
+          {% else %}
+            <p>Жду продолжения</p>
+          {% endif %}
+        </div>
+        <form class="sequel-unsubscribe" method="post" action="{% url 'sequel-subscription' anime.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="back" value="sequels">
+          <button class="card-dismiss" type="submit" name="follow" value="0" aria-label="Отписаться от продолжений «{{ anime.title }}»" title="Отписаться">
+            <span aria-hidden="true">×</span>
+          </button>
+        </form>
+      </li>
+    {% endwith %}
+  {% endfor %}
+</ul>
+{% include "catalog/more.html" with next_page=next_page fragment_name="sequels" only %}

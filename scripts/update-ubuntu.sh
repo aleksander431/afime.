@@ -45,7 +45,11 @@ if [[ ! -f "$release/compose.yaml" ]]; then
     mv -T -- "$staging/source" "$release"
 fi
 
-compose=(docker compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" --profile rutracker)
+docker_command=(docker)
+if [[ ${AFIME_DOCKER_SUDO:-0} == 1 ]]; then
+    docker_command=(sudo docker)
+fi
+compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" --profile rutracker)
 "${compose[@]}" config --quiet
 "${compose[@]}" up -d --build --wait --wait-timeout 120
 echo "afime обновлён до $tag."

@@ -24,11 +24,18 @@ def subscriptions(request):
         "-created_at", "-pk",
     ).prefetch_related(Prefetch("anime__relations", queryset=direct_relations(), to_attr="direct_sequels"))
     page = Paginator(personal, 24).get_page(request.GET.get("page"))
+    next_page = f"?page={page.next_page_number()}" if page.has_next() else None
+    context = {"sequel_page": page, "next_page": next_page}
+    if request.headers.get("X-Afime-Fragment") == "sequels":
+        response = render(request, "sequels/batch.html", context)
+        response.headers["X-Afime-Fragment"] = "sequels"
+        return response
+
     sync = SyncState.objects.filter(pk=sequel_sync.JOB).first() if page.object_list else None
     zone, auto_timezone = display_timezone(request)
     with timezone.override(zone):
         return render(request, "sequels/index.html", {
-            "sequel_page": page, "sequel_sync": sync, "auto_timezone": auto_timezone,
+            **context, "sequel_sync": sync, "auto_timezone": auto_timezone,
         })
 
 

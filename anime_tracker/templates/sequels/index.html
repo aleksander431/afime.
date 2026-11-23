@@ -1,4 +1,5 @@
 {% extends "catalog/base.html" %}
+{% load static %}
 {% block title %}Продолжения · Anime Tracker{% endblock %}
 {% block content %}
   <h1>Продолжения</h1>
@@ -9,40 +10,10 @@
     </div>
   {% endif %}
   {% if sequel_page %}
-    <ul class="anime-grid">
-      {% for subscription in sequel_page %}
-        {% with anime=subscription.anime %}
-          <li class="sequel-card">
-            <a class="sequel-card-main" href="{% url 'anime-detail' anime.pk %}">
-              {% include "catalog/card-cover.html" with anime=anime only %}
-              <div class="anime-card-text">
-                <h2 title="{{ anime.title }}">{{ anime.title }}</h2>
-              </div>
-            </a>
-            <div class="sequel-card-footer">
-              {% if anime.direct_sequels %}
-                {% include "sequels/links.html" with sequel_links=anime.direct_sequels only %}
-              {% else %}
-                <p>Жду продолжения</p>
-              {% endif %}
-            </div>
-            <form class="sequel-unsubscribe" method="post" action="{% url 'sequel-subscription' anime.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="back" value="sequels">
-              <button type="submit" name="follow" value="0" aria-label="Отписаться от продолжений «{{ anime.title }}»" title="Отписаться">
-                <span aria-hidden="true">×</span>
-              </button>
-            </form>
-          </li>
-        {% endwith %}
-      {% endfor %}
-    </ul>
-    {% if sequel_page.has_other_pages %}
-      <nav class="catalog-pagination" aria-label="Страницы подписок">
-        {% if sequel_page.has_previous %}<a href="?page={{ sequel_page.previous_page_number }}">Назад</a>{% endif %}
-        <span>Страница {{ sequel_page.number }} из {{ sequel_page.paginator.num_pages }}</span>
-        {% if sequel_page.has_next %}<a href="?page={{ sequel_page.next_page_number }}">Дальше</a>{% endif %}
-      </nav>
+    {% include "sequels/batch.html" %}
+    {% if next_page %}
+      <p class="catalog-load-status" data-catalog-status role="status"></p>
+      <script src="{% static 'catalog-scroll.js' %}" defer></script>
     {% endif %}
   {% else %}
     <p>Открой карточку просмотренного сезона и нажми «Следить за продолжением».</p>

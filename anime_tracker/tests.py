@@ -7,7 +7,7 @@ from django.test import TestCase
 class StarterTests(TestCase):
     def test_home(self):
         response = self.client.get("/")
-        self.assertContains(response, "Стартовое приложение запущено.")
+        self.assertContains(response, "Каталог аниме")
 
     def test_health_checks_database(self):
         response = self.client.get("/healthz/")

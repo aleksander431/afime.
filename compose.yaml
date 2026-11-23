@@ -3,14 +3,21 @@ x-app: &app
   environment:
     DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
     DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+    DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-0}
     POSTGRES_HOST: db
     POSTGRES_DB: ${POSTGRES_DB:-anime_tracker}
     POSTGRES_USER: ${POSTGRES_USER:-anime_tracker}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-    PROWLARR_URL: ${PROWLARR_URL:-http://prowlarr:9696}
-    PROWLARR_API_KEY: ${PROWLARR_API_KEY:-}
+    JACRED_URL: ${JACRED_URL:-http://jacred:9117}
+    JACRED_API_KEY: ${JACRED_API_KEY:-}
+    KNABEN_SEARCH_URL: ${KNABEN_SEARCH_URL-https://api.knaben.org/v2/search}
+    SHIKIMORI_URL: ${SHIKIMORI_URL:-https://shikimori.io}
     TORRSERVER_URL: ${TORRSERVER_URL:-http://torrserver:8090}
+    RUTRACKER_DETAILS_PROXY_URL: ${RUTRACKER_DETAILS_PROXY_URL-http://flaresolverr:8191/v1}
     SHIKIMORI_GRAPHQL_URL: ${SHIKIMORI_GRAPHQL_URL:-https://shikimori.io/api/graphql}
+    RELEASE_SYNC_INTERVAL_SECONDS: ${RELEASE_SYNC_INTERVAL_SECONDS:-1800}
+    RELEASE_SYNC_BATCH_SIZE: ${RELEASE_SYNC_BATCH_SIZE:-50}
+    SEQUEL_SYNC_INTERVAL_SECONDS: ${SEQUEL_SYNC_INTERVAL_SECONDS:-21600}
 
 services:
   db:
@@ -53,21 +60,57 @@ services:
       timeout: 5s
       retries: 5
 
-  prowlarr:
-    image: lscr.io/linuxserver/prowlarr:latest
+  sync:
+    <<: *app
+    command: ["python", "manage.py", "sync_releases"]
+    restart: unless-stopped
+    init: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  jacred:
+    build:
+      context: .
+      dockerfile: jacred.Dockerfile
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${PROWLARR_SETUP_PORT:-9696}:9696"
+      - "127.0.0.1:${JACRED_SETUP_PORT:-9117}:9117"
     volumes:
-      - prowlarr_config:/config
+      - jacred_config:/app/config
+      - jacred_data:/app/Data
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+    profiles: [rutracker]
+    restart: unless-stopped
+    environment:
+      DISABLE_MEDIA: "true"
+
+  rutracker-refresh:
+    image: python:3.12-slim
+    profiles: [rutracker]
+    restart: unless-stopped
+    init: true
+    command: ["python", "/opt/afime/rutracker_refresh.py"]
+    environment:
+      RUTRACKER_REFRESH_INTERVAL_SECONDS: ${RUTRACKER_REFRESH_INTERVAL_SECONDS:-3600}
+    volumes:
+      - ./scripts/rutracker_refresh.py:/opt/afime/rutracker_refresh.py:ro
+    depends_on:
+      - jacred
+      - flaresolverr
 
   torrserver:
-    image: ghcr.io/yourok/torrserver:latest
+    build:
+      context: .
+      dockerfile: torrserver.Dockerfile
     restart: unless-stopped
     volumes:
       - torrserver_config:/opt/ts
 
 volumes:
   postgres_data:
-  prowlarr_config:
+  jacred_config:
+  jacred_data:
   torrserver_config:

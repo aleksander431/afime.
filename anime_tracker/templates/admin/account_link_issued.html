@@ -1,0 +1,6 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+  <p>Передайте эту ссылку пользователю. Она действует до {{ expires_at|date:"d.m.Y H:i T" }}.</p>
+  <p><a href="{{ issued_url }}" style="overflow-wrap: anywhere;">{{ issued_url }}</a></p>
+  <p><a href="{% url 'admin:anime_tracker_accountlink_changelist' %}">К списку одноразовых ссылок</a></p>
+{% endblock %}

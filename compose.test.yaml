@@ -1,0 +1,27 @@
+services:
+  test-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: afime_checks
+      POSTGRES_USER: afime_checks
+      POSTGRES_PASSWORD: test-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "afime_checks", "-d", "afime_checks"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  checks:
+    build: .
+    environment:
+      DJANGO_SECRET_KEY: test-only
+      POSTGRES_HOST: test-db
+      POSTGRES_DB: afime_checks
+      POSTGRES_USER: afime_checks
+      POSTGRES_PASSWORD: test-only
+    depends_on:
+      test-db:
+        condition: service_healthy
+    command: ["python", "manage.py", "test"]

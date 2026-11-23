@@ -1,0 +1,469 @@
+from concurrent.futures import ThreadPoolExecutor
+from time import time
+from uuid import uuid4
+
+from django.contrib.auth.decorators import login_required
+from django.core import signing
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST, require_safe
+
+from . import dubs, episodes, media_services, mkv_player, playback, release_search, rutracker_details
+from .media_services import MediaServiceError
+from .models import Anime, ProgressState
+from .shikimori import positive_id
+
+
+def stream_salt(request):
+    return f"player-stream:{request.session.session_key}"
+
+
+def preferred_dub(user, anime_id):
+    return ProgressState.objects.filter(user=user, anime_id=anime_id).values_list("preferred_dub", flat=True).first()
+
+
+def release_details(release):
+    identifier = release.get("rutracker_topic")
+    studios = rutracker_details.cached_dubs(identifier)
+    keys = dubs.studio_keys(release.get("dubs", ()), studios or ())
+    return {
+        **release, "dubs": keys, "dub_names": [dubs.STUDIOS[key][0] for key in keys],
+        "details_pending": bool(identifier and studios is None),
+    }
+
+
+def page(request, status=200, **context):
+    viewing = context.get("viewing")
+    if viewing:
+        anime = context.get("anime") or Anime.objects.filter(pk=viewing["id"]).first()
+        context["anime"] = anime
+        if anime and request.user.is_authenticated and anime.kind != Anime.Kind.MOVIE:
+            current = viewing["episode"] or 0
+            limit = max(episodes.confirmed_episodes(anime), current)
+            start = (max(current, 1) - 1) // 24 * 24 + 1
+            marks = episodes.marks_for(request.user, anime).watched
+            context["episode_strip"] = [(number, number in marks) for number in range(start, min(start + 24, limit + 1))]
+            context["earlier_episode"] = start - 1 if start > 1 else None
+            context["later_episode"] = start + 24 if start + 24 <= limit else None
+
+    if viewing and request.user.is_authenticated and "preferred_dub" not in context:
+        context["preferred_dub"] = preferred_dub(request.user, viewing["id"])
+
+    saved = request.session.get("releases", {})
+    source_view = saved.get("viewing")
+    matching_search = viewing and source_view and viewing["id"] == source_view["id"]
+    if matching_search and saved["expires"] >= time() and "releases" not in context:
+        context["releases"] = dict(sorted(
+            saved["results"].items(),
+            key=lambda item: media_services.catalog_release_rank(item[1], viewing["episode"], context.get("preferred_dub")),
+        ))
+    releases = {identifier: release_details(release) for identifier, release in context.get("releases", {}).items()}
+    for release in releases.values():
+        if viewing and release_search.episode_rank(release["title"], viewing["episode"]) == 2:
+            release["episode_match"] = "other"
+    context["releases"] = releases
+    context["release_details_pending"] = any(release["details_pending"] for release in releases.values())
+    choices = {key for release in releases.values() for key in release.get("dubs", ())}
+    context["dub_choices"] = [(key, value[0]) for key, value in dubs.STUDIOS.items() if key in choices]
+    return render(request, "player.html", context, status=status)
+
+
+def episode_search(anime_id, number):
+    return redirect(reverse("anime-watch", args=[anime_id]) + f"?episode={number}")
+
+
+def sorted_files(torrent):
+    return dict(sorted(torrent["files"].items(), key=lambda item: playback.file_order(item[1]["path"])))
+
+
+def search_results(request, releases, partial, **context):
+    anime = context.get("anime")
+    aliases = (anime.title, *anime.other_titles) if anime else ()
+    results = {uuid4().hex: dubs.describe(release, aliases) for release in releases}
+    request.session["releases"] = {
+        "results": results, "expires": time() + (7200 if anime else 600), "viewing": context.get("viewing"),
+    }
+    return page(request, releases=results, searched=True, partial=partial, **context)
+
+
+@never_cache
+@require_GET
+def search(request):
+    query = request.GET.get("q", "").strip()
+    if not query:
+        return page(request)
+    if len(query) > 200:
+        return page(request, status=400, error="Введите название длиной до 200 символов.")
+    try:
+        releases, partial = media_services.find_releases(query)
+    except MediaServiceError as error:
+        return page(request, query=query, error=str(error))
+    return search_results(request, releases, partial, query=query)
+
+
+@never_cache
+@login_required
+@require_GET
+def catalog_search(request, anime_id):
+    if not positive_id(anime_id):
+        raise Http404
+    anime = get_object_or_404(Anime, pk=anime_id)
+    raw_episode = request.GET.get("episode")
+    episode = positive_id(raw_episode)
+    if raw_episode and (not episode or episode > episodes.MAX_EPISODE):
+        raise Http404
+    viewing = {"id": anime.pk, "title": anime.title, "episode": episode}
+    studio = preferred_dub(request.user, anime.pk)
+    try:
+        releases, partial = media_services.find_catalog_releases(
+            (anime.title, *anime.other_titles), episode=episode, preferred_dub=studio,
+        )
+    except MediaServiceError as error:
+        return page(request, viewing=viewing, error=str(error))
+    return search_results(request, releases, partial, viewing=viewing, anime=anime, preferred_dub=studio)
+
+
+@never_cache
+@require_POST
+def release_dubs(request):
+    requested = request.POST.getlist("release")
+    if not 1 <= len(requested) <= rutracker_details.MAX_TOPICS_PER_REQUEST:
+        return HttpResponseBadRequest()
+    stored = request.session.get("releases", {})
+    if stored.get("expires", 0) < time() or (stored.get("viewing") and not request.user.is_authenticated):
+        raise Http404
+    selected = {}
+    for key in requested:
+        release = stored.get("results", {}).get(key)
+        if not release or not release.get("rutracker_topic"):
+            raise Http404
+        selected[key] = release
+
+    topics = list(dict.fromkeys(release["rutracker_topic"] for release in selected.values()))
+    with ThreadPoolExecutor(max_workers=rutracker_details.MAX_TOPICS_PER_REQUEST) as pool:
+        fetched = dict(zip(topics, pool.map(lambda topic: rutracker_details.fetch_dubs(topic, media_services.opener), topics)))
+    result = {}
+    for key, release in selected.items():
+        studios = fetched[release["rutracker_topic"]]
+        result[key] = {
+            "available": isinstance(studios, list),
+            "studios": [{"key": studio, "label": dubs.STUDIOS[studio][0]}
+                        for studio in dubs.studio_keys(release.get("dubs", ()), studios or ())],
+        }
+    return JsonResponse({"releases": result})
+
+
+@never_cache
+@require_POST
+def select(request):
+    results = request.session.get("releases", {})
+    viewing = results.get("viewing")
+    release = results.get("results", {}).get(request.POST.get("release"))
+    if not release or results["expires"] < time():
+        return page(request, status=400, viewing=viewing, error="Выдача устарела. Повторите поиск.")
+    if viewing:
+        if not request.user.is_authenticated:
+            raise Http404
+        number = request.POST.get("episode")
+        if number:
+            number = positive_id(number)
+            if not number or number > episodes.MAX_EPISODE:
+                raise Http404
+            viewing = {**viewing, "episode": number}
+    studio_keys = release_details(release)["dubs"]
+    dub = request.POST.get("dub", "")
+    if not dub and len(studio_keys) == 1:
+        dub = studio_keys[0]
+    if dub not in studio_keys:
+        dub = ""
+    current = request.session.get("torrent", {})
+    current_file = request.POST.get("current_file")
+    previous = current.get("previous")
+    if current_file and current_file in current.get("files", {}):
+        previous = {
+            "torrent": {key: value for key, value in current.items() if key != "previous"},
+            "index": current_file,
+        }
+    try:
+        info_hash = media_services.add_release(release)
+    except MediaServiceError as error:
+        return page(
+            request, status=502, viewing=viewing, error=str(error),
+            return_to_file=current_file if current_file in current.get("files", {}) else None,
+            return_to_previous=bool(current.get("previous")),
+        )
+    torrent = {
+        "hash": info_hash.lower(),
+        "link": release["link"],
+        "title": release["title"],
+        "release_id": request.POST.get("release"),
+        "dub": dub,
+        "match_episode": release.get("season_match") != "other"
+        and (not viewing or release_search.episode_rank(release["title"], viewing["episode"]) != 2),
+        "deadline": time() + 45,
+        "viewing": viewing,
+        "use_saved_file": bool(viewing and viewing["episode"] and request.user.is_authenticated),
+    }
+    if previous:
+        torrent["previous"] = previous
+    request.session["torrent"] = torrent
+    return redirect("player-files")
+
+
+@never_cache
+@require_GET
+def files(request):
+    torrent = request.session.get("torrent")
+    if not torrent:
+        return redirect("player")
+    viewing = torrent.get("viewing")
+    resume_index = torrent.get("resume_index")
+    fallback = {"return_to_previous": bool(torrent.get("previous"))}
+    if "files" not in torrent:
+        try:
+            status = media_services.torrent_request(action="get", hash=torrent["hash"])
+        except MediaServiceError as error:
+            if resume_index is not None:
+                return episode_search(viewing["id"], viewing["episode"])
+            return page(request, status=502, viewing=viewing, error=str(error), **fallback)
+        file_stats = status.get("file_stats")
+        if not file_stats:
+            if time() < torrent["deadline"]:
+                return page(request, viewing=viewing, title=torrent["title"], pending=True, **fallback)
+            if resume_index is not None:
+                return episode_search(viewing["id"], viewing["episode"])
+            return page(
+                request, viewing=viewing, **fallback,
+                error="TorrServer не получил список файлов. Попробуйте другую раздачу.",
+            )
+        torrent["files"] = media_services.video_files(file_stats)
+        torrent["audio_files"] = media_services.mka_files(file_stats)
+        request.session["torrent"] = torrent
+    if resume_index is not None:
+        del torrent["resume_index"]
+        request.session["torrent"] = torrent
+        if str(resume_index) in torrent["files"]:
+            return redirect("player-watch", index=resume_index)
+        return episode_search(viewing["id"], viewing["episode"])
+    if not torrent["files"]:
+        return page(request, viewing=viewing, error="В раздаче нет видеофайлов поддерживаемых типов.", **fallback)
+    if torrent.pop("use_saved_file", False) and request.user.is_authenticated:
+        request.session["torrent"] = torrent
+        saved = playback.saved_file(request.user, viewing["id"], torrent, viewing["episode"])
+        if saved is None and torrent.get("match_episode", True):
+            anime = get_object_or_404(Anime, pk=viewing["id"])
+            saved, _ = playback.matching_file(
+                torrent["files"], viewing["episode"], torrent["title"], episodes.total_episodes(anime),
+            )
+        if saved is not None:
+            return redirect("player-watch", index=saved)
+    return page(request, viewing=viewing, title=torrent["title"], files=sorted_files(torrent), **fallback)
+
+
+@never_cache
+@require_POST
+def restore_source(request):
+    previous = request.session.get("torrent", {}).get("previous")
+    if not previous:
+        raise Http404
+    request.session["torrent"] = previous["torrent"]
+    return redirect("player-watch", index=int(previous["index"]))
+
+
+@never_cache
+@require_GET
+def watch(request, index):
+    torrent = request.session.get("torrent", {})
+    file = torrent.get("files", {}).get(str(index))
+    if file is None:
+        raise Http404
+    token = signing.dumps(
+        [torrent["hash"], index, file["name"], file["type"]],
+        salt=stream_salt(request),
+    )
+    mkv = None
+    if file["type"] == "video/x-matroska":
+        if "audio_files" not in torrent:
+            try:
+                status = media_services.torrent_request(action="get", hash=torrent["hash"])
+            except MediaServiceError:
+                status = {}
+            if status.get("file_stats"):
+                torrent["audio_files"] = media_services.mka_files(status["file_stats"])
+                request.session["torrent"] = torrent
+        mkv = mkv_player.media_token(request, torrent["hash"], index, playback.external_audio(torrent, index))
+    viewing = torrent.get("viewing")
+    context = {}
+    if viewing and request.user.is_authenticated:
+        anime = get_object_or_404(Anime, pk=viewing["id"])
+        limit = episodes.total_episodes(anime) or episodes.MAX_EPISODE
+        label = playback.episode_label(file["name"])
+        number = viewing["episode"] or (1 if limit == 1 else label[1] if label else None)
+        if number and 1 <= number <= limit:
+            context = playback.open_episode(request, anime, number, torrent, index)
+            viewing = {**viewing, "episode": number}
+            if torrent.pop("dub", None):
+                request.session["torrent"] = torrent
+        else:
+            context["episode_max"] = limit
+    return page(
+        request, viewing=viewing, title=file["name"], token=token, mkv=mkv, index=index,
+        files=sorted_files(torrent) if len(torrent["files"]) > 1 else {}, current_file=str(index),
+        current_release=torrent.get("release_id"), return_to_previous=bool(torrent.get("previous")), **context,
+    )
+
+
+@never_cache
+@login_required
+@require_POST
+def change_file(request):
+    mapping, _, _, _ = playback.load_mapping(request, request.POST.get("token", ""))
+    torrent = request.session.get("torrent", {})
+    index = request.POST.get("file", "")
+    if torrent.get("hash") != mapping.info_hash or index not in torrent.get("files", {}):
+        raise Http404
+    anime = mapping.state.anime
+    torrent["viewing"] = {"id": anime.pk, "title": anime.title, "episode": mapping.number}
+    request.session["torrent"] = torrent
+    return redirect("player-watch", index=index)
+
+
+@never_cache
+@login_required
+@require_POST
+def bind(request, index):
+    torrent = request.session.get("torrent", {})
+    viewing = torrent.get("viewing")
+    if not viewing or str(index) not in torrent.get("files", {}):
+        raise Http404
+    anime = get_object_or_404(Anime, pk=viewing["id"])
+    number = positive_id(request.POST.get("number"))
+    if not number or number > (episodes.total_episodes(anime) or episodes.MAX_EPISODE):
+        raise Http404
+    torrent["viewing"] = {**viewing, "episode": number}
+    request.session["torrent"] = torrent
+    return redirect("player-watch", index=index)
+
+
+@never_cache
+@login_required
+@require_POST
+def next_episode(request):
+    mapping, _, _, current_index = playback.load_mapping(request, request.POST.get("token", ""))
+    anime = mapping.state.anime
+    number = playback.next_number(request.user, anime, mapping.number)
+    if number is None:
+        return redirect("anime-detail", anime_id=anime.pk)
+    return open_in_torrent(request, mapping, current_index, number)
+
+
+@never_cache
+@login_required
+@require_POST
+def choose_episode(request):
+    mapping, _, _, current_index = playback.load_mapping(request, request.POST.get("token", ""))
+    number = positive_id(request.POST.get("episode"))
+    limit = max(episodes.confirmed_episodes(mapping.state.anime), mapping.number)
+    if not number or number > limit:
+        raise Http404
+    if number == mapping.number:
+        torrent = request.session.get("torrent", {})
+        if torrent.get("hash") == mapping.info_hash and str(current_index) in torrent.get("files", {}):
+            return redirect("player-watch", index=current_index)
+        return episode_search(mapping.state.anime_id, number)
+    return open_in_torrent(request, mapping, current_index, number)
+
+
+def open_in_torrent(request, mapping, current_index, number):
+    anime = mapping.state.anime
+    torrent = request.session.get("torrent", {})
+    if torrent.get("hash") != mapping.info_hash or not torrent.get("files"):
+        return episode_search(anime.pk, number)
+    index, needs_choice = playback.next_file(request.user, anime, torrent, current_index, number)
+    if index is None and not needs_choice:
+        return episode_search(anime.pk, number)
+    torrent["viewing"] = {"id": anime.pk, "title": anime.title, "episode": number}
+    request.session["torrent"] = torrent
+    if index is not None:
+        return redirect("player-watch", index=index)
+    return redirect("player-files")
+
+
+@never_cache
+@login_required
+@require_POST
+def resume(request, record_id):
+    record = get_object_or_404(
+        playback.resumable(request.user).select_related("state__anime", "last_file"), pk=record_id,
+    )
+    anime, mapping = record.state.anime, record.last_file
+    index = record.last_file_index
+    try:
+        status = media_services.torrent_request(action="get", hash=mapping.info_hash)
+    except MediaServiceError:
+        status = {}
+    video_files = media_services.video_files(status.get("file_stats") or [])
+    if video_files and str(index) not in video_files:
+        return episode_search(anime.pk, record.number)
+    if status.get("file_stats") and not video_files:
+        return episode_search(anime.pk, record.number)
+    if not video_files and not status.get("hash"):
+        try:
+            info_hash = media_services.add_release({"link": mapping.magnet, "title": mapping.release_title})
+        except MediaServiceError:
+            return episode_search(anime.pk, record.number)
+        if info_hash.lower() != mapping.info_hash:
+            return episode_search(anime.pk, record.number)
+    torrent = {
+        "hash": mapping.info_hash,
+        "link": mapping.magnet,
+        "title": mapping.release_title,
+        "deadline": time() + 45,
+        "viewing": {"id": anime.pk, "title": anime.title, "episode": record.number},
+    }
+    if video_files:
+        torrent["files"] = video_files
+        torrent["audio_files"] = media_services.mka_files(status["file_stats"])
+    else:
+        torrent["resume_index"] = index
+    request.session["torrent"] = torrent
+    if video_files:
+        return redirect("player-watch", index=index)
+    return redirect("player-files")
+
+
+@never_cache
+@require_safe
+def stream(request, token):
+    if not request.session.get("torrent"):
+        raise Http404
+    try:
+        info_hash, index, name, content_type = signing.loads(
+            token, salt=stream_salt(request), max_age=12 * 60 * 60,
+        )
+    except signing.BadSignature as error:
+        raise Http404 from error
+
+    headers = {header: request.headers[header] for header in ("Range", "If-Range") if header in request.headers}
+    try:
+        upstream = media_services.open_stream(info_hash, index, name, request.method, headers)
+    except MediaServiceError as error:
+        return HttpResponse(str(error), status=502, content_type="text/plain; charset=utf-8")
+
+    status = upstream.getcode()
+    if status not in (200, 206, 416):
+        upstream.close()
+        return HttpResponse(status=502)
+    forwarded = {
+        header: upstream.headers[header]
+        for header in ("Accept-Ranges", "Content-Range", "Content-Length", "ETag", "Last-Modified")
+        if header in upstream.headers
+    }
+    if request.method == "HEAD" or status == 416:
+        upstream.close()
+        if request.method != "HEAD":
+            forwarded.pop("Content-Length", None)
+        return HttpResponse(status=status, headers=forwarded, content_type=content_type)
+    return FileResponse(upstream, status=status, headers=forwarded, content_type=content_type)

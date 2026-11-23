@@ -1,0 +1,68 @@
+<section class="personal-panel" id="my-episodes" data-inline-panel="episodes" aria-labelledby="episode-heading" tabindex="-1">
+  <h2 id="episode-heading">{% if anime.kind == "movie" %}Просмотр фильма{% else %}Мои серии{% endif %}</h2>
+  <div data-inline-content>
+    {% if episode_error %}<p role="alert" class="personal-feedback">{{ episode_error }}</p>{% endif %}
+    <div class="episode-summary" aria-live="polite">
+      <span>Просмотрено: {{ episode_marks.watched|length }}{% if episode_total %} из {{ episode_total }}{% endif %}</span>
+      {% if offer_complete %}<a href="#my-anime">Отметить аниме как «Просмотрено»</a>{% endif %}
+      {% if episode_next %}<a href="{% url 'anime-watch' anime.pk %}?episode={{ episode_next }}">Найти раздачи{% if anime.kind != "movie" %} для серии {{ episode_next }}{% endif %}</a>{% endif %}
+    </div>
+
+    {% if episode_page.object_list %}
+      <form action="{% url 'episode-change' anime.pk %}" method="post" class="episode-grid" data-inline-form>
+        {% csrf_token %}
+        <input type="hidden" name="episode_page" value="{{ episode_page.number }}">
+        {% for number in episode_page %}
+          {% if not episode_total or number <= episode_total or number in episode_marks.watched %}
+            <button id="episode-{{ number }}" type="submit" name="episode_action"
+                    value="{% if number in episode_marks.watched %}clear{% else %}mark{% endif %}:{{ number }}"
+                    aria-pressed="{% if number in episode_marks.watched %}true{% else %}false{% endif %}"
+                    aria-label="{% if anime.kind == 'movie' %}Просмотр фильма{% else %}Серия {{ number }}{% endif %}">
+              {% if anime.kind == "movie" %}
+                {% if number in episode_marks.watched %}Снять отметку{% else %}Отметить просмотр{% endif %}
+              {% else %}
+                {{ number }}
+              {% endif %}
+            </button>
+          {% endif %}
+        {% endfor %}
+      </form>
+      {% if episode_page.has_other_pages %}
+        <nav class="catalog-pagination" aria-label="Страницы серий">
+          {% if episode_page.has_previous %}<a href="?episodes_page={{ episode_page.previous_page_number }}#my-episodes">Назад</a>{% endif %}
+          <span>{{ episode_page.start_index }}–{{ episode_page.end_index }}</span>
+          {% if episode_page.has_next %}<a href="?episodes_page={{ episode_page.next_page_number }}#my-episodes">Дальше</a>{% endif %}
+        </nav>
+      {% endif %}
+    {% endif %}
+
+    {% if anime.kind != "movie" %}
+      <div class="episode-forms">
+        {% if not episode_total %}
+          <form action="{% url 'episode-change' anime.pk %}" method="post" data-inline-form>
+            {% csrf_token %}
+            <input type="hidden" name="operation" value="mark">
+            <input type="hidden" name="episode_page" value="{{ episode_page.number }}">
+            <label for="episode-number">Номер серии</label>
+            <div class="personal-controls">
+              <input id="episode-number" type="number" name="number" min="1" max="{{ episode_max }}" required>
+              <button id="episode-mark" type="submit">Отметить серию</button>
+            </div>
+          </form>
+        {% endif %}
+        <form action="{% url 'episode-change' anime.pk %}" method="post" data-inline-form>
+          {% csrf_token %}
+          <input type="hidden" name="operation" value="through">
+          <input type="hidden" name="version" value="{{ episode_marks.version }}">
+          <input type="hidden" name="episode_page" value="{{ episode_page.number }}">
+          <label for="episode-through">Отметить серии с 1 по</label>
+          <div class="personal-controls">
+            <input id="episode-through" type="number" name="number" min="1" max="{{ episode_max }}" required>
+            <button id="episode-mark-through" type="submit">Отметить диапазон</button>
+          </div>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+  <p class="personal-feedback" data-inline-feedback role="alert" hidden></p>
+</section>

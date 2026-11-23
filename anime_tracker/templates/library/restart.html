@@ -1,0 +1,12 @@
+{% extends "catalog/base.html" %}
+{% block title %}Пересмотр · Anime Tracker{% endblock %}
+{% block content %}
+  <h1>Начать пересмотр с первой серии?</h1>
+  <p>Будут сброшены отметки о просмотре «{{ anime.title }}».</p>
+  <form method="post" class="personal-controls">
+    {% csrf_token %}
+    <input type="hidden" name="confirm" value="1">
+    <button type="submit">Сбросить отметки</button>
+    <a href="{% url 'anime-detail' anime.pk %}#my-anime">Отмена</a>
+  </form>
+{% endblock %}

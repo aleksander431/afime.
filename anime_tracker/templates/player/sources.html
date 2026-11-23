@@ -1,0 +1,43 @@
+{% load static %}
+<section class="watch-sources" data-release-filter{% if release_details_pending %} data-details-url="{% url 'player-release-dubs' %}"{% endif %}>
+  <h2 data-release-heading>{% if dub_choices %}Озвучки в раздачах{% else %}Раздачи{% endif %}</h2>
+  <div class="dub-choices" role="group" aria-label="Озвучки в раздачах" hidden>
+    <button type="button" data-dub="" aria-pressed="true">Все</button>
+    {% for key, label in dub_choices %}
+      <button type="button" data-dub="{{ key }}" aria-pressed="false">{{ label }}</button>
+    {% endfor %}
+  </div>
+  {% if release_details_pending %}
+    <p class="release-details-status" data-details-status role="status" hidden></p>
+  {% endif %}
+  <form action="{% url 'player-select' %}" method="post">
+    {% csrf_token %}
+    {% if viewing.episode %}<input type="hidden" name="episode" value="{{ viewing.episode }}">{% endif %}
+    {% if current_file %}<input type="hidden" name="current_file" value="{{ current_file }}">{% endif %}
+    <input type="hidden" name="dub" value="">
+    <ul class="media-options">
+      {% for id, release in releases.items %}
+        <li data-release-dubs="{{ release.dubs|join:' ' }}"{% if release.details_pending %} data-details-pending{% endif %}>
+          <button name="release" value="{{ id }}"{% if id == current_release %} aria-current="true"{% endif %}>
+            <strong>{{ release.title }}</strong>
+            <span class="release-dubs"{% if not release.dub_names %} hidden{% endif %}>{{ release.dub_names|join:" · " }}</span>
+            {% if release.indexer or release.seeders is not None or release.quality or release.season_match or release.episode_match %}
+              <span class="release-meta">
+                {% if release.quality %}<span>{{ release.quality }}</span>{% endif %}
+                {% if release.indexer %}<span>{{ release.indexer }}</span>{% endif %}
+                {% if release.seeders is not None %}<span>Раздающих: {{ release.seeders }}</span>{% endif %}
+                {% if release.season_match == "other" %}<span>Другой сезон</span>{% endif %}
+                {% if release.season_match == "unknown" %}<span>Сезон не указан</span>{% endif %}
+                {% if release.episode_match == "other" %}<span>Другая серия</span>{% endif %}
+              </span>
+            {% endif %}
+          </button>
+        </li>
+      {% endfor %}
+    </ul>
+  </form>
+  {% if release_details_pending %}
+    <button type="button" class="notice-link" data-more-details hidden>Проверить ещё описания</button>
+  {% endif %}
+</section>
+{% if dub_choices or release_details_pending %}<script defer src="{% static 'player-sources.js' %}"></script>{% endif %}

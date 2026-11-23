@@ -1,0 +1,258 @@
+(() => {
+  "use strict";
+
+  const video = document.querySelector("#mkv-video");
+  const status = document.querySelector("#mkv-status");
+  const audioSelect = document.querySelector("#mkv-audio");
+  const subtitleSelect = document.querySelector("#mkv-subtitles");
+  const retryButton = document.querySelector("#mkv-retry");
+  const directButton = document.querySelector("#mkv-direct");
+  const previousSource = document.querySelector("#player-previous-source");
+  const nativeTracks = () => Array.from(video.textTracks).filter(
+    track => track.kind === "subtitles" || track.kind === "captions"
+  );
+  const languages = typeof Intl.DisplayNames === "function"
+    ? new Intl.DisplayNames(["ru"], { type: "language", fallback: "code" })
+    : null;
+  let hls;
+  let usingNative = false;
+  let subtitle = -1;
+  let audioTracks = [];
+  let source;
+  let attempt = 0;
+  let waitTimer;
+  const fragmentWait = 38000;
+
+  const loadPolicy = (firstByte, total) => ({
+    default: {
+      maxTimeToFirstByteMs: firstByte,
+      maxLoadTimeMs: total,
+      timeoutRetry: null,
+      errorRetry: { maxNumRetry: 1, retryDelayMs: 750, maxRetryDelayMs: 750 },
+    },
+  });
+
+  function languageName(language) {
+    if (!language || language === "und") return "";
+    try {
+      return languages?.of(language) || language;
+    } catch {
+      return language;
+    }
+  }
+
+  function message(text) {
+    status.textContent = text;
+    status.hidden = !text;
+  }
+
+  function showFailure(text) {
+    message(text);
+    retryButton.hidden = false;
+    directButton.hidden = false;
+    if (previousSource) previousSource.hidden = false;
+  }
+
+  function selectSubtitle() {
+    subtitle = Number(subtitleSelect.value);
+    if (hls) {
+      hls.subtitleDisplay = subtitle >= 0;
+      hls.subtitleTrack = subtitle;
+    } else if (usingNative) {
+      nativeTracks().forEach((track, index) => {
+        track.mode = index === subtitle ? "showing" : "disabled";
+      });
+    }
+  }
+
+  function showSubtitles(tracks) {
+    subtitleSelect.replaceChildren(new Option("Выкл.", "-1"));
+    tracks.forEach((track, index) => {
+      const label = track.name || track.label || languageName(track.lang || track.language);
+      subtitleSelect.add(new Option(label || `Дорожка ${index + 1}`, index));
+    });
+    subtitleSelect.parentElement.hidden = !tracks.length;
+    if (tracks.length) {
+      subtitleSelect.value = subtitle < tracks.length ? subtitle : -1;
+      selectSubtitle();
+    }
+  }
+
+  function currentPlayback() {
+    if (!source) return { position: Number(video.dataset.resumeAt), resume: false };
+    if (source.failed) return { position: source.position, resume: source.resume };
+    return {
+      position: source.ready || video.seeking ? video.currentTime : source.position,
+      resume: !video.paused || (!source.ready && source.resume),
+    };
+  }
+
+  function stopWaiting() {
+    clearTimeout(waitTimer);
+    waitTimer = undefined;
+  }
+
+  function waitForVideo(text, timeout) {
+    if (!source || source.failed || waitTimer !== undefined) return;
+    message(text);
+    const current = source;
+    waitTimer = setTimeout(() => streamFailed(current), timeout);
+  }
+
+  function streamFailed(current) {
+    if (!current || source !== current || current.failed) return;
+    const { position, resume } = currentPlayback();
+    if (current.useHls && !current.retried) {
+      playSource(position, resume, true, true);
+      return;
+    }
+    Object.assign(current, { failed: true, position, resume });
+    stopWaiting();
+    hls?.stopLoad();
+    showFailure("Видео не загрузилось. Повторите загрузку или выберите другой файл.");
+    directButton.hidden = !current.useHls;
+  }
+
+  function playSource(position, resume, useHls, retried = false) {
+    stopWaiting();
+    source = undefined;
+    video.dataset.reloading = "true";
+    video.onloadedmetadata = null;
+    if (hls) {
+      hls.destroy();
+      hls = undefined;
+    }
+    video.removeAttribute("src");
+    video.load();
+    const current = { position, resume, useHls, retried, ready: false, failed: false };
+    source = current;
+    usingNative = useHls && !window.Hls?.isSupported();
+    subtitleSelect.parentElement.hidden = true;
+    retryButton.hidden = true;
+    directButton.hidden = true;
+    if (previousSource) previousSource.hidden = true;
+    waitForVideo(retried ? "Поток прервался. Повторяем загрузку…" : "Подготовка видео…", 42000);
+
+    video.onloadedmetadata = () => {
+      if ((!useHls || usingNative) && position > 0) {
+        video.currentTime = Number.isFinite(video.duration) ? Math.min(position, video.duration) : position;
+      }
+      if (resume) video.play().catch(() => {});
+    };
+
+    let url = video.dataset.direct;
+    if (useHls) {
+      const retryPath = attempt ? `retry/${attempt}/` : "";
+      attempt++;
+      url = video.dataset.master.replace("/0/master.m3u8", `/${audioSelect.value}/${retryPath}master.m3u8`);
+    }
+    if (useHls && !usingNative) {
+      hls = new Hls({
+        startPosition: position,
+        maxMaxBufferLength: 30,
+        backBufferLength: 60,
+        manifestLoadPolicy: loadPolicy(37000, 40000),
+        fragLoadPolicy: loadPolicy(32000, 36000),
+      });
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_, data) => showSubtitles(data.subtitleTracks));
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (data.fatal) queueMicrotask(() => streamFailed(current));
+      });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+    } else {
+      video.src = url;
+    }
+  }
+
+  function videoReady() {
+    if (!source || source.failed || video.seeking || video.readyState < 2) return;
+    source.ready = true;
+    source.recoveredAt ??= video.currentTime;
+    delete video.dataset.reloading;
+    stopWaiting();
+    message("");
+  }
+
+  audioSelect.addEventListener("change", () => {
+    const { position, resume } = currentPlayback();
+    playSource(position, resume, true);
+    const track = audioTracks.find(item => String(item.id) === audioSelect.value);
+    const form = document.querySelector("#playback-progress");
+    if (!form || track?.dubs?.length !== 1) return;
+    const data = new URLSearchParams(new FormData(form));
+    data.set("dub", track.dubs[0]);
+    fetch(form.dataset.dubUrl, { method: "POST", body: data, keepalive: true }).catch(() => {});
+  });
+  subtitleSelect.addEventListener("change", selectSubtitle);
+  retryButton.addEventListener("click", () => {
+    const { position, resume } = currentPlayback();
+    playSource(position, resume, source?.useHls ?? true);
+  });
+  directButton.addEventListener("click", () => {
+    audioSelect.parentElement.hidden = true;
+    const { position, resume } = currentPlayback();
+    playSource(position, resume, false);
+  });
+  video.addEventListener("error", () => {
+    if (video.error) streamFailed(source);
+  });
+  for (const event of ["playing", "canplay", "seeked"]) video.addEventListener(event, videoReady);
+  video.addEventListener("seeking", () => {
+    if (!source?.ready || source.failed) return;
+    source.recoveredAt = undefined;
+    stopWaiting();
+    waitForVideo("Загружаем выбранный момент…", fragmentWait);
+  });
+  video.addEventListener("timeupdate", () => {
+    if (!source?.retried || !source.ready || source.failed || video.seeking || video.paused) return;
+    if (video.currentTime - source.recoveredAt >= 3) source.retried = false;
+  });
+  for (const event of ["waiting", "stalled"]) {
+    video.addEventListener(event, () => {
+      if (!video.paused || video.seeking) waitForVideo("Ждём данные от TorrServer…", fragmentWait);
+    });
+  }
+  video.addEventListener("pause", () => {
+    if (source?.ready && !video.seeking && !source.failed) {
+      stopWaiting();
+      message("");
+    }
+  });
+  video.textTracks.addEventListener("addtrack", () => {
+    if (usingNative) showSubtitles(nativeTracks());
+  });
+  window.addEventListener("pagehide", event => {
+    if (!event.persisted) {
+      stopWaiting();
+      source = undefined;
+      hls?.destroy();
+    }
+  });
+
+  async function loadTracks() {
+    if (!window.Hls?.isSupported() && !video.canPlayType("application/vnd.apple.mpegurl")) {
+      showFailure("Этот браузер не поддерживает переключение дорожек MKV.");
+      return;
+    }
+    try {
+      const response = await fetch(video.dataset.tracks);
+      if (!response.ok) throw new Error();
+      const { audio } = await response.json();
+      audioTracks = audio;
+      audio.forEach((track, index) => {
+        const name = [track.title, languageName(track.language)].filter(Boolean).join(" · ");
+        audioSelect.add(new Option(name || `Дорожка ${index + 1}`, track.id));
+      });
+      if (!audio.length) audioSelect.add(new Option("По умолчанию", 0));
+      audioSelect.parentElement.hidden = audio.length < 2;
+      const preferred = audio.find(track => track.dubs?.includes(video.dataset.preferredDub));
+      if (preferred) audioSelect.value = preferred.id;
+      playSource(Number(video.dataset.resumeAt), false, true);
+    } catch {
+      audioSelect.add(new Option("По умолчанию", 0));
+      playSource(Number(video.dataset.resumeAt), false, true);
+    }
+  }
+  loadTracks();
+})();

@@ -1,0 +1,40 @@
+{% extends "catalog/base.html" %}
+{% block title %}Уведомления · Anime Tracker{% endblock %}
+{% block content %}
+  <h1>Уведомления</h1>
+  {% if unread_notice_count %}
+    <form method="post" action="{% url 'notifications-read-all' %}">
+      {% csrf_token %}
+      <button type="submit">Отметить все прочитанными</button>
+    </form>
+  {% endif %}
+  {% if notice_page %}
+    <ul class="notification-list">
+      {% for notice in notice_page %}
+        <li class="notification{% if notice.read_at %} notification-read{% endif %}">
+          <form method="post" action="{% url 'notification-open' notice.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="notice-link">{{ notice.anime.title }}</button>
+          </form>
+          <p>{{ notice.message }}</p>
+          <p><time datetime="{{ notice.created_at|date:'c' }}">{{ notice.created_at|date:"d.m.Y H:i T" }}</time></p>
+          {% if not notice.read_at %}
+            <form method="post" action="{% url 'notification-read' notice.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="notice-link">Отметить прочитанным</button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% if notice_page.has_other_pages %}
+      <nav class="catalog-pagination" aria-label="Страницы уведомлений">
+        {% if notice_page.has_previous %}<a href="?page={{ notice_page.previous_page_number }}">Назад</a>{% endif %}
+        <span>Страница {{ notice_page.number }} из {{ notice_page.paginator.num_pages }}</span>
+        {% if notice_page.has_next %}<a href="?page={{ notice_page.next_page_number }}">Дальше</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <p>Уведомлений пока нет. Здесь появятся новые серии и события по подпискам на продолжения.</p>
+  {% endif %}
+{% endblock %}

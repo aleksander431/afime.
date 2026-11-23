@@ -1,0 +1,32 @@
+from django.contrib.admin import AdminSite
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect
+from django.template.response import TemplateResponse
+from django.urls import path
+from django.utils.decorators import method_decorator
+from django.views.decorators.http import require_http_methods
+
+from . import integrations
+
+
+class TrackerAdminSite(AdminSite):
+    index_template = "admin/tracker_index.html"
+
+    def get_urls(self):
+        return [
+            path("integrations/", self.admin_view(self.integrations_view), name="integrations"),
+            *super().get_urls(),
+        ]
+
+    @method_decorator(require_http_methods(["GET", "HEAD", "POST"]))
+    def integrations_view(self, request):
+        if not request.user.has_perm("anime_tracker.view_integrationcheck"):
+            raise PermissionDenied
+        if request.method == "POST":
+            integrations.check_integrations()
+            return redirect("admin:integrations")
+        return TemplateResponse(request, "admin/integrations.html", {
+            **self.each_context(request),
+            "title": "Интеграции",
+            "rows": integrations.snapshots(),
+        })

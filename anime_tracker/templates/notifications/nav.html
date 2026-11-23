@@ -1,0 +1,5 @@
+{% if user.is_authenticated %}
+  <a href="{% url 'notifications' %}" {% if request.resolver_match.url_name == "notifications" %}aria-current="page"{% endif %}>
+    Уведомления{% if unread_notice_count %} <span class="notice-count" aria-label="Непрочитанных {{ unread_notice_count }}">{{ unread_notice_count }}</span>{% endif %}
+  </a>
+{% endif %}

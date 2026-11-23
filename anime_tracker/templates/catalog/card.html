@@ -1,0 +1,15 @@
+<li class="anime-card" data-anime-id="{{ anime.pk }}">
+  <a href="{% url 'anime-detail' anime.pk %}">
+    {% include "catalog/card-cover.html" with anime=anime only %}
+    <div class="anime-card-text">
+      {% if relation_label %}<p class="card-relation">{{ relation_label }}</p>{% endif %}
+      <h2 title="{{ anime.title }}">{{ anime.title }}</h2>
+      <p>{{ anime.kind_label }} · {{ anime.status_label }}</p>
+      {% if anime.status == 'anons' %}
+        <p>{{ anime.aired_on|default:"Дата уточняется" }}</p>
+      {% else %}
+        <p>{% include "catalog/episodes.html" with anime=anime only %}</p>
+      {% endif %}
+    </div>
+  </a>
+</li>

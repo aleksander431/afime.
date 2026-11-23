@@ -1,0 +1,197 @@
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
+from django.test import Client, TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from .models import Anime, AnimeRating, Bookmark, ListEntry
+from .shikimori import ShikimoriError
+
+
+def local_anime(identifier, title, **fields):
+    return Anime.objects.create(
+        shikimori_id=identifier, russian=title, synced_at=timezone.now(),
+        details_synced_at=timezone.now(), **fields,
+    )
+
+
+class LibraryTests(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.owner = users.create_user(username="viewer-one")
+        self.other = users.create_user(username="viewer-two")
+        self.client.force_login(self.owner)
+        self.anime = local_anime(54492, "Монолог фармацевта", score=Decimal("8.84"),
+                                 synonyms=["Записки аптекаря"], kind=Anime.Kind.TV)
+        self.personal = reverse("anime-personal", args=[self.anime.pk])
+        self.card = reverse("anime-detail", args=[self.anime.pk])
+        self.list = reverse("my-list")
+        self.source = self.enterContext(patch("anime_tracker.shikimori.query", side_effect=ShikimoriError))
+
+    def change(self, action, **values):
+        return self.client.post(self.personal, {"action": action, **values})
+
+    def listed(self, **params):
+        response = self.client.get(self.list, params)
+        self.assertEqual(response.status_code, 200)
+        return [anime.pk for anime in response.context["page"].object_list]
+
+    def test_owner_can_set_change_and_filter_status(self):
+        response = self.client.get(self.card)
+        self.assertContains(response, 'name="status"', count=6)
+        self.assertContains(response, 'name="status" value="planned" aria-pressed="false"')
+        for status in ("planned", "watching", "watching"):
+            self.assertRedirects(self.change("status", status=status), self.card + "#my-anime")
+        entry = ListEntry.objects.get(user=self.owner, anime=self.anime)
+        self.assertEqual((entry.status, entry.version), ("watching", 2))
+        self.assertContains(self.client.get(self.card), 'name="status" value="watching" aria-pressed="true"')
+        self.assertEqual(self.listed(tab="watching", q="ЗАПИСКИ аптекаря"), [self.anime.pk])
+        self.assertEqual(self.listed(tab="planned"), [])
+
+    def test_rating_and_bookmark_work_without_a_status(self):
+        response = self.client.get(self.card)
+        self.assertContains(response, 'name="rating"', count=10)
+        self.assertContains(response, "Без оценки")
+        self.change("bookmark", bookmarked="1")
+        self.change("bookmark", bookmarked="1")
+        self.change("rating", rating="9")
+        self.change("rating", rating="9")
+        self.assertFalse(ListEntry.objects.exists())
+        self.assertEqual(AnimeRating.objects.get().value, 9)
+        self.assertEqual(Bookmark.objects.count(), 1)
+        self.assertEqual(self.listed(), [])
+        self.assertEqual(self.listed(tab="bookmarks"), [self.anime.pk])
+        response = self.client.get(self.card)
+        self.assertContains(response, "Рейтинг Shikimori")
+        self.assertContains(response, "Моя оценка")
+        self.assertContains(response, 'class="rating-star rating-star-filled"', count=9)
+        self.assertContains(response, 'aria-label="Оценить на 9 из 10" aria-pressed="true"')
+        self.assertContains(response, 'name="rating" value="none"')
+        self.assertRedirects(self.change("bookmark", bookmarked="0", back="bookmarks"), self.list + "?tab=bookmarks")
+        self.assertFalse(Bookmark.objects.exists())
+        self.assertEqual(AnimeRating.objects.get().value, 9)
+        self.change("rating", rating="none")
+        self.assertFalse(AnimeRating.objects.exists())
+
+    def test_inline_changes_return_only_the_updated_panel(self):
+        for action, values, marker in (
+            ("status", {"status": "watching"}, 'name="status" value="watching" aria-pressed="true"'),
+            ("rating", {"rating": "8"}, 'aria-label="Оценить на 8 из 10" aria-pressed="true"'),
+            ("bookmark", {"bookmarked": "1"}, 'aria-label="Закладка" aria-pressed="true"'),
+            ("bookmark", {"bookmarked": "0"}, 'aria-label="Закладка" aria-pressed="false"'),
+            ("rating", {"rating": "none"}, "Без оценки"),
+        ):
+            response = self.client.post(
+                self.personal, {"action": action, **values}, headers={"X-Afime-Fragment": "personal"},
+            )
+            self.assertEqual(response.headers["X-Afime-Fragment"], "personal")
+            self.assertContains(response, marker)
+            self.assertNotContains(response, "<html")
+            self.assertIn("no-store", response.headers["Cache-Control"])
+        self.source.assert_not_called()
+
+    def test_invalid_inline_rating_returns_errors_and_keeps_the_previous_value(self):
+        self.change("rating", rating="7")
+        response = self.client.post(
+            self.personal, {"action": "rating", "rating": "11"}, headers={"X-Afime-Fragment": "personal"},
+        )
+        self.assertEqual(response.headers["X-Afime-Fragment"], "personal")
+        self.assertContains(response, "errorlist", status_code=400)
+        self.assertContains(response, 'aria-label="Оценить на 7 из 10" aria-pressed="true"', status_code=400)
+        self.assertEqual(AnimeRating.objects.get().value, 7)
+
+    def test_rating_post_rejects_out_of_range_fractional_or_missing_values(self):
+        self.change("rating", rating="3")
+        for invalid in ("0", "11", "5.5", "5.0", "", "other"):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(self.change("rating", rating=invalid).status_code, 400)
+        self.assertEqual(self.change("rating").status_code, 400)
+        self.assertEqual(AnimeRating.objects.get().value, 3)
+
+    def test_database_requires_integer_ratings_in_range_and_unique_pairs(self):
+        for invalid in (0, 11):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                AnimeRating.objects.create(user=self.owner, anime=self.anime, value=invalid)
+        AnimeRating.objects.create(user=self.owner, anime=self.anime, value=10)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            AnimeRating.objects.create(user=self.owner, anime=self.anime, value=1)
+
+    def test_removal_requires_confirmation_and_preserves_rating_and_bookmark(self):
+        self.change("bookmark", bookmarked="1")
+        self.change("rating", rating="10")
+        self.change("status", status="completed")
+        path = reverse("list-remove", args=[self.anime.pk])
+        self.assertContains(self.client.get(path), "Убрать из списка?")
+        self.assertEqual(self.client.post(path, {}).status_code, 400)
+        self.assertTrue(ListEntry.objects.filter(user=self.owner, anime=self.anime).exists())
+        for _ in range(2):
+            self.assertRedirects(self.client.post(path, {"confirm": "1"}), self.list)
+        self.assertFalse(ListEntry.objects.exists())
+        self.assertEqual(AnimeRating.objects.get().value, 10)
+        self.assertTrue(Bookmark.objects.filter(user=self.owner, anime=self.anime).exists())
+
+    def test_owner_is_taken_from_session_and_other_list_is_inaccessible(self):
+        other_title = local_anime(3, "Скрытая запись")
+        ListEntry.objects.create(user=self.other, anime=other_title, status="dropped")
+        ListEntry.objects.create(user=self.other, anime=self.anime, status="on_hold")
+        AnimeRating.objects.create(user=self.other, anime=self.anime, value=2)
+        self.change("status", status="watching", user=self.other.pk)
+        self.change("rating", rating="8", user=self.other.pk)
+
+        mine = self.client.get(self.list, {"user": self.other.pk})
+        self.assertContains(mine, "8 из 10")
+        self.assertNotContains(mine, "Скрытая запись")
+        self.assertIn("no-store", mine.headers["Cache-Control"])
+        other_client = Client()
+        other_client.force_login(self.other)
+        other_list = other_client.get(self.list)
+        self.assertContains(other_list, "Скрытая запись")
+        self.assertContains(other_list, "2 из 10")
+        self.assertNotContains(other_list, "8 из 10")
+        self.assertContains(other_list, "На паузе")
+
+        path = reverse("list-remove", args=[other_title.pk])
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.client.post(path, {"confirm": "1", "user": self.other.pk})
+        self.assertTrue(ListEntry.objects.filter(user=self.other, anime=other_title).exists())
+
+    def test_rating_sort_puts_unrated_last_and_breaks_ties_by_name_and_id(self):
+        rows = [
+            (self.anime, None),
+            (local_anime(21, "Зета"), 5),
+            (local_anime(3, "Альфа"), 5),
+            (local_anime(1, "Альфа"), 5),
+            (local_anime(2, "Тест"), 10),
+        ]
+        for anime, rating in rows:
+            ListEntry.objects.create(user=self.owner, anime=anime, status="planned")
+            if rating is not None:
+                AnimeRating.objects.create(user=self.owner, anime=anime, value=rating)
+        self.assertEqual(self.listed(order="rating_asc"), [1, 3, 21, 2, self.anime.pk])
+        self.assertEqual(self.listed(order="rating_desc"), [2, 1, 3, 21, self.anime.pk])
+
+    def test_personal_changes_are_available_with_saved_card_during_outage(self):
+        Anime.objects.filter(pk=self.anime.pk).update(details_synced_at=None)
+        self.change("status", status="watching")
+        self.change("rating", rating="7")
+        self.source.assert_not_called()
+        response = self.client.get(self.card)
+        self.assertContains(response, "Shikimori временно недоступен.")
+        self.assertContains(response, 'aria-label="Оценить на 7 из 10" aria-pressed="true"')
+        self.assertContains(self.client.get(self.list), "7 из 10")
+
+    def test_mutations_require_login_post_and_csrf(self):
+        visitor = Client()
+        self.assertEqual(visitor.get(self.list).status_code, 302)
+        self.assertEqual(visitor.post(self.personal, {"action": "rating", "rating": "9"}).status_code, 302)
+        self.assertEqual(self.client.get(self.personal).status_code, 405)
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.owner)
+        response = csrf_client.post(
+            self.personal, {"action": "rating", "rating": "9"}, headers={"X-Afime-Fragment": "personal"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(AnimeRating.objects.exists())

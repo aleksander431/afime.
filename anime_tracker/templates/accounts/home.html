@@ -1,0 +1,111 @@
+{% extends "catalog/base.html" %}
+{% load static %}
+{% block content %}
+  {% if user.is_authenticated %}
+    <div class="home-lead">
+      <section class="home-feature{% if not featured %} home-feature-empty{% endif %}" aria-labelledby="home-title">
+        {% if featured %}
+          {% if featured.poster_url %}<img class="cover-backdrop" src="{{ featured.poster_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
+          <div class="home-feature-copy">
+            <p class="feature-status">{{ featured.status_label }} · {{ featured.kind_label }}</p>
+            <h1 id="home-title">{{ featured.title }}</h1>
+            <p>{% include "catalog/episodes.html" with anime=featured only %}</p>
+            <a class="catalog-button" href="{% url 'anime-detail' featured.pk %}">Открыть карточку</a>
+          </div>
+          {% include "catalog/poster.html" with anime=featured only %}
+        {% else %}
+          <div class="home-feature-copy">
+            <h1 id="home-title">Главная</h1>
+            <a class="catalog-button" href="{% url 'catalog' %}">Открыть каталог</a>
+          </div>
+        {% endif %}
+      </section>
+      <section class="home-agenda" aria-labelledby="agenda-title">
+        <div class="section-heading">
+          <h2 id="agenda-title">Ближайшие выпуски</h2>
+          <a href="{% url 'calendar' %}">Календарь</a>
+        </div>
+        {% if upcoming %}
+          <ul class="agenda-list">
+            {% for event in upcoming %}
+              <li>
+                <a href="{% url 'anime-detail' event.anime.pk %}">
+                  {% include "catalog/thumb.html" with anime=event.anime only %}
+                  <span><strong>{{ event.anime.title }}</strong><small>{{ event.label }}</small></span>
+                  <time datetime="{{ event.day|date:'Y-m-d' }}">{{ event.day|date:"j E" }}{% if event.at %}<small>{{ event.at|time:"H:i" }}</small>{% endif %}</time>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>В твоём списке пока нет ближайших дат выхода.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    {% if recent %}
+      <section class="home-section" aria-labelledby="continue-title">
+        <div class="section-heading"><h2 id="continue-title">Продолжить просмотр</h2></div>
+        <ul class="resume-grid resume-strip" tabindex="0" aria-labelledby="continue-title">
+          {% for episode in recent %}
+            <li>
+              <form method="post" action="{% url 'player-resume' episode.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="resume-card">
+                  {% include "catalog/thumb.html" with anime=episode.state.anime only %}
+                  <span class="resume-card-copy">
+                    <strong title="{{ episode.state.anime.title }}">{{ episode.state.anime.title }}</strong>
+                    <small>Серия {{ episode.number }}</small>
+                    {% if episode.duration_seconds %}
+                      <progress aria-label="Позиция просмотра" value="{{ episode.position_seconds }}" max="{{ episode.duration_seconds }}"></progress>
+                    {% endif %}
+                  </span>
+                </button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+    {% if airing %}
+      <section class="home-section" aria-labelledby="airing-title">
+        <div class="section-heading"><h2 id="airing-title">Сейчас выходит</h2><a href="{% url 'catalog' %}">Каталог аниме</a></div>
+        <ul class="anime-grid" id="airing-grid">
+          {% for anime in airing %}{% include "catalog/card.html" with anime=anime only %}{% endfor %}
+        </ul>
+        <script src="{% static 'airing-grid.js' %}" defer></script>
+      </section>
+    {% endif %}
+
+    {% if new_episode_notices %}
+      <section class="home-section" aria-labelledby="new-episodes-title">
+        <div class="section-heading"><h2 id="new-episodes-title">Новые серии у меня</h2><a href="{% url 'notifications' %}">Все уведомления</a></div>
+        <ul class="resume-grid">
+          {% for notice in new_episode_notices %}
+            <li>
+              <form method="post" action="{% url 'notification-open' notice.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="resume-card">
+                  {% include "catalog/thumb.html" with anime=notice.anime only %}
+                  <span><strong>{{ notice.anime.title }}</strong><small>{{ notice.message }}</small></span>
+                </button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  {% else %}
+    <section class="home-feature home-feature-empty">
+      <div class="home-feature-copy">
+        <h1>Мой трекер аниме</h1>
+        <p>Личный список, календарь релизов и просмотр с сохранением прогресса.</p>
+        <div class="anime-actions">
+          <a class="catalog-button" href="{% url 'login' %}">Войти</a>
+          <a href="{% url 'catalog' %}">Каталог аниме</a>
+        </div>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

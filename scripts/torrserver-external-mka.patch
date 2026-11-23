@@ -1,0 +1,283 @@
+diff --git a/server/gstreamer/handlers.go b/server/gstreamer/handlers.go
+--- a/server/gstreamer/handlers.go
++++ b/server/gstreamer/handlers.go
+@@ -88,7 +88,7 @@
+ 	fileID := firstNonEmpty(c.Query("index"), c.Query("id"), c.Query("fileID"))
+ 	audio := parseQueryInt(c, "audio", 0)
+ 
+-	task, err := s.GetOrAddSession(hash, c.Query("sid"), fileID, audio)
++	task, err := s.getOrAddSession(hash, c.Query("sid"), fileID, audio, c.Query("audioFile"))
+ 	if err != nil {
+ 		gstSourceFailure(hash, fileID, audio, "master task creation", err)
+ 		abortWithSourceError(c, err)
+@@ -260,7 +260,7 @@
+ 			videoCodec = "vp09.00.10.08"
+ 		}
+ 	}
+-	if t.Probe.HasAudio() {
++	if t.ExternalAudioTrack != nil || t.Probe.HasAudio() {
+ 		return strings.Trim(videoCodec+",mp4a.40.2", ",")
+ 	}
+ 	return videoCodec
+diff --git a/server/gstreamer/service.go b/server/gstreamer/service.go
+--- a/server/gstreamer/service.go
++++ b/server/gstreamer/service.go
+@@ -130,6 +130,16 @@
+ }
+ 
+ func (s *Service) GetOrAddSession(hash string, session string, fileID string, audio int) (*Task, error) {
++	return s.getOrAddSession(hash, session, fileID, audio, "")
++}
++
++func (s *Service) getOrAddSession(hash string, session string, fileID string, audio int, audioFile string) (*Task, error) {
++	if audioFile != "" {
++		number, err := strconv.ParseUint(audioFile, 10, 31)
++		if err != nil || number == 0 || strconv.FormatUint(number, 10) != audioFile || audioFile == fileID {
++			return nil, ErrBadSource
++		}
++	}
+ 	if hash == "" || fileID == "" || strings.Contains(hash, sessionSeparator) {
+ 		return nil, ErrBadSource
+ 	}
+@@ -143,7 +153,7 @@
+ 			return nil, ErrServiceClosed
+ 		}
+ 		value, err, _ := s.taskCalls.Do(id, func() (any, error) {
+-			return s.getOrAdd(hash, id, fileID, audio)
++			return s.getOrAdd(hash, id, fileID, audio, audioFile)
+ 		})
+ 		if err != nil {
+ 			return nil, err
+@@ -152,22 +162,22 @@
+ 		if !ok {
+ 			return nil, errors.New("gstreamer task creation returned an invalid result")
+ 		}
+-		if taskMatchesRequest(task, id, fileID, audio) {
++		if taskMatchesRequest(task, id, fileID, audio) && task.ExternalAudioFile == audioFile {
+ 			return task, nil
+ 		}
+ 	}
+ }
+ 
+-func (s *Service) getOrAdd(hash string, id string, fileID string, audio int) (*Task, error) {
++func (s *Service) getOrAdd(hash string, id string, fileID string, audio int, audioFile string) (*Task, error) {
+ 	if s.disposed.Load() {
+ 		return nil, ErrServiceClosed
+ 	}
+ 	conf := s.currentConfig()
+-	sourceURL := sourceURL(conf, hash, fileID)
++	videoURL := sourceURL(conf, hash, fileID)
+ 
+ 	s.mu.RLock()
+ 	task := s.tasks[id]
+-	if task != nil && task.FileID == fileID && task.Audio == audio && !task.IsDisposed() {
++	if taskMatchesRequest(task, id, fileID, audio) && task.ExternalAudioFile == audioFile {
+ 		task.UpdateLastActive()
+ 		s.mu.RUnlock()
+ 		return task, nil
+@@ -178,16 +188,37 @@
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	var externalURL string
++	var externalTrack *TrackInfo
++	if audioFile != "" {
++		externalURL = sourceURL(conf, hash, audioFile)
++		externalProbe, err := probeSource(externalURL, conf)
++		if err != nil {
++			return nil, fmt.Errorf("probe external audio: %w", err)
++		}
++		externalTrack = externalProbe.Audio()
++		if !externalProbe.IsMatroskaContainer() || externalProbe.Video() != nil || externalTrack == nil {
++			return nil, ErrBadSource
++		}
++	}
++	if externalTrack != nil {
++		// A shared exact seek can land between keyframes. The encoder starts a new GOP there.
++		conf.TranscodeH264, conf.TranscodeH265, conf.TranscodeAV1, conf.TranscodeVP9 = true, true, true, true
++	}
+ 	var cue *CueTimeline
+-	if shouldUseCueTimeline(conf, probe) {
+-		cue = readMatroskaCueTimeline(sourceURL, probe.FileSize, probe.DurationNS)
+-	}
+-
+-	task, err = NewTask(id, fileID, audio, sourceURL, probe, cue, conf)
++	// Use regular fragments when the mux reads from two independent demuxers.
++	if audioFile == "" && shouldUseCueTimeline(conf, probe) {
++		cue = readMatroskaCueTimeline(videoURL, probe.FileSize, probe.DurationNS)
++	}
++
++	task, err = NewTask(id, fileID, audio, videoURL, probe, cue, conf)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	task.Hash = hash
++	task.ExternalAudioFile = audioFile
++	task.ExternalAudioURL = externalURL
++	task.ExternalAudioTrack = externalTrack
+ 
+ 	var replaced *Task
+ 	var evicted []*Task
+@@ -199,10 +230,7 @@
+ 		return nil, ErrServiceClosed
+ 	}
+ 	existing := s.tasks[id]
+-	if existing != nil &&
+-		existing.FileID == fileID &&
+-		existing.Audio == audio &&
+-		!existing.IsDisposed() {
++	if taskMatchesRequest(existing, id, fileID, audio) && existing.ExternalAudioFile == audioFile {
+ 		existing.UpdateLastActive()
+ 		s.mu.Unlock()
+ 
+diff --git a/server/gstreamer/task.go b/server/gstreamer/task.go
+--- a/server/gstreamer/task.go
++++ b/server/gstreamer/task.go
+@@ -26,7 +26,10 @@
+ 	Hash      string // torrent hash; ID is "<hash>" or "<hash>.<sid>"
+ 	FileID    string
+ 	Audio     int
+-	SourceURL string
++	SourceURL          string
++	ExternalAudioFile  string
++	ExternalAudioURL   string
++	ExternalAudioTrack *TrackInfo
+ 	Probe     ProbeInfo
+ 	Cue       *CueTimeline
+ 	Config    Config
+diff --git a/server/gstreamer/pipeline_gst.go b/server/gstreamer/pipeline_gst.go
+--- a/server/gstreamer/pipeline_gst.go
++++ b/server/gstreamer/pipeline_gst.go
+@@ -479,8 +479,18 @@
+ 		}
+ 	}
+ 
+-	if audioTrack := probe.AudioTrack(r.audioIndex); audioTrack != nil {
+-		sb.WriteString("d.audio_")
++	audioTrack := probe.AudioTrack(r.audioIndex)
++	audioDemux := "d"
++	if r.task.ExternalAudioTrack != nil {
++		audioTrack = r.task.ExternalAudioTrack
++		audioDemux = "external_audio"
++		sb.WriteString("souphttpsrc location=\"")
++		sb.WriteString(r.task.ExternalAudioURL)
++		sb.WriteString("\" is-live=false keep-alive=true timeout=60 retries=5 ! matroskademux name=external_audio ")
++	}
++	if audioTrack != nil {
++		sb.WriteString(audioDemux)
++		sb.WriteString(".audio_")
+ 		sb.WriteString(strconv.Itoa(audioTrack.Index))
+ 		sb.WriteString(" ! mq.sink_1 mq.src_1 ! ")
+ 		if audioTrack.IsBrowserAAC() {
+@@ -647,6 +657,9 @@
+ 	}
+ 
+ 	sb.WriteString("mq.src_0 ! decodebin ! ")
++	if r.task.ExternalAudioTrack != nil {
++		sb.WriteString("identity name=external_video_start ! ")
++	}
+ 	if toneMapHDR {
+ 		transfer := "pq"
+ 		if video.VideoTransfer == "hlg" {
+@@ -800,7 +813,7 @@
+ 		return 0, err
+ 	}
+ 	gstRuntime.drainBusMessages(r.bus, gstMessageAsyncDone|gstMessageEOS)
+-	if err := sendVideoSeekEvent(r.pipeline, flags, seekNS); err != nil {
++	if err := r.sendSeekEvent(r.pipeline, flags, seekNS); err != nil {
+ 		return 0, fmt.Errorf("gstreamer seek failed while reusing pipeline: %w", err)
+ 	}
+ 	asyncDone, err := gstRuntime.waitForSeekDone(r.bus, waitTimeout)
+@@ -827,6 +840,29 @@
+ 	return actualSeconds, nil
+ }
+ 
++func (r *gstRunner) sendSeekEvent(pipeline uintptr, flags int32, positionNS int64) error {
++	if r.task.ExternalAudioTrack == nil {
++		return sendVideoSeekEvent(pipeline, flags, positionNS)
++	}
++	// Both inputs use the requested start without independently snapping to keyframes.
++	flags = gstSeekFlagFlush | gstSeekFlagAccurate
++	// The muxer forwards one flush seek to both independent Matroska inputs.
++	mux := gstRuntime.binGetByName(pipeline, "mux")
++	if mux == 0 {
++		return errors.New("mp4 mux is not available")
++	}
++	defer gstRuntime.objectUnref(mux)
++	pad := gstRuntime.elementGetStaticPad(mux, "src")
++	if pad == 0 {
++		return errors.New("mp4 mux source pad is not available")
++	}
++	defer gstRuntime.objectUnref(pad)
++	if !gstRuntime.sendTimeSeekEvent(pad, flags, positionNS) {
++		return errors.New("external audio seek event returned false")
++	}
++	return nil
++}
++
+ func sendVideoSeekEvent(pipeline uintptr, flags int32, positionNS int64) error {
+ 	multiqueue := gstRuntime.binGetByName(pipeline, "mq")
+ 	if multiqueue == 0 {
+@@ -847,6 +883,9 @@
+ }
+ 
+ func (r *gstRunner) querySeekPosition(pipeline uintptr, requestedSeconds float64) float64 {
++	if r.task.ExternalAudioTrack != nil {
++		return requestedSeconds
++	}
+ 	if positionNS, ok := gstRuntime.elementQueryPosition(pipeline); ok {
+ 		return float64(positionNS) / 1_000_000_000
+ 	}
+@@ -1301,6 +1340,14 @@
+ 
+ func (r *gstRunner) startPipeline(seconds float64) (float64, error) {
+ 	r.ensureTransientState()
++	if r.task.ExternalAudioTrack != nil {
++		// A seek can shorten the first encoded GOP by one frame. Keep that segment on its boundary.
++		frameDuration := 1.0 / 25
++		if video := r.task.Probe.Video(); video != nil && video.FrameRateNum > 0 && video.FrameRateDen > 0 {
++			frameDuration = float64(video.FrameRateDen) / float64(video.FrameRateNum)
++		}
++		r.reader.segmentSeconds = float64(r.task.Config.SegmentSeconds) - min(frameDuration, 0.1)
++	}
+ 	gstTaskDebugf(r.task, "pipeline start requested=%.3fs audio=%d", seconds, r.audioIndex)
+ 	pipeline, err := gstRuntime.parseLaunch(r.createPipelineArgs())
+ 	if err != nil {
+@@ -1367,7 +1414,7 @@
+ 			return 0, errors.New("gstreamer seek position is negative")
+ 		}
+ 		r.installVideoSeekProbes(pipeline, uint64(seekNS), r.task.Cue != nil)
+-		if err := sendVideoSeekEvent(pipeline, flags, seekNS); err != nil {
++		if err := r.sendSeekEvent(pipeline, flags, seekNS); err != nil {
+ 			cleanup()
+ 			return 0, fmt.Errorf("gstreamer seek failed: %w", err)
+ 		}
+diff --git a/server/gstreamer/video_probe_gst.go b/server/gstreamer/video_probe_gst.go
+--- a/server/gstreamer/video_probe_gst.go
++++ b/server/gstreamer/video_probe_gst.go
+@@ -132,6 +132,11 @@
+ 		return
+ 	}
+ 
++	if r.task.ExternalAudioTrack != nil {
++		// The transport timeline was set by the common seek; decoder preroll cannot move it.
++		r.installVideoSegmentClipProbe(pipeline, requestedNS)
++		return
++	}
+ 	r.installVideoStartProbe(pipeline, requestedNS)
+ 	clipStart := uint64(gstClockTimeNone)
+ 	if accurate {
+@@ -173,7 +178,12 @@
+ 		return
+ 	}
+ 
+-	pad := gstPipelineElementPad(gstRuntime, pipeline, "video_timestamper", "src")
++	element := "video_timestamper"
++	if r.task.ExternalAudioTrack != nil {
++		// Drop preroll before encoding so the first displayed frame is also a keyframe.
++		element = "external_video_start"
++	}
++	pad := gstPipelineElementPad(gstRuntime, pipeline, element, "src")
+ 	if pad == 0 {
+ 		return
+ 	}

@@ -1,0 +1,7 @@
+{% extends "catalog/base.html" %}
+{% block title %}Отметки по сериям · Anime Tracker{% endblock %}
+{% block content %}
+  <h1>Отметки по сериям</h1>
+  <p role="alert">{{ error }}</p>
+  <a href="{% url 'anime-detail' anime.pk %}#my-episodes">К отметкам</a>
+{% endblock %}

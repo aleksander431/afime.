@@ -1,0 +1,28 @@
+<nav class="watch-episodes" aria-label="Выбор серии">
+  <h2>Серии</h2>
+  {% if progress_token %}
+    <form method="post" action="{% url 'player-episode' %}">
+      {% csrf_token %}
+      <input type="hidden" name="token" value="{{ progress_token }}">
+      <div class="watch-episode-strip">
+        {% if earlier_episode %}<button name="episode" value="{{ earlier_episode }}" aria-label="Предыдущие серии">‹</button>{% endif %}
+        {% for number, watched in episode_strip %}
+          <button name="episode" value="{{ number }}" aria-label="Серия {{ number }}{% if watched %}, просмотрено{% endif %}"{% if number == viewing.episode %} aria-current="true"{% endif %}>
+            {{ number }}{% if watched %} <span aria-hidden="true">✓</span>{% endif %}
+          </button>
+        {% endfor %}
+        {% if later_episode %}<button name="episode" value="{{ later_episode }}" aria-label="Дальнейшие серии">›</button>{% endif %}
+      </div>
+    </form>
+  {% else %}
+    <div class="watch-episode-strip">
+      {% if earlier_episode %}<a href="{% url 'anime-watch' viewing.id %}?episode={{ earlier_episode }}" aria-label="Предыдущие серии">‹</a>{% endif %}
+      {% for number, watched in episode_strip %}
+        <a href="{% url 'anime-watch' viewing.id %}?episode={{ number }}" aria-label="Серия {{ number }}{% if watched %}, просмотрено{% endif %}"{% if number == viewing.episode %} aria-current="true"{% endif %}>
+          {{ number }}{% if watched %} <span aria-hidden="true">✓</span>{% endif %}
+        </a>
+      {% endfor %}
+      {% if later_episode %}<a href="{% url 'anime-watch' viewing.id %}?episode={{ later_episode }}" aria-label="Дальнейшие серии">›</a>{% endif %}
+    </div>
+  {% endif %}
+</nav>

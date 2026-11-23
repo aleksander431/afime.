@@ -1,0 +1,9 @@
+{% extends "admin/index.html" %}
+{% block content %}
+  {% if perms.anime_tracker.view_integrationcheck %}
+    <div class="module">
+      <h2><a href="{% url 'admin:integrations' %}">Интеграции</a></h2>
+    </div>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

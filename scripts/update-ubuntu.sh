@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (( $# > 1 )); then
+    echo "Использование: bash scripts/update-ubuntu.sh [тег релиза]" >&2
+    exit 2
+fi
+
+root=$(pwd -P)
+if [[ ! -f "$root/.env" ]]; then
+    echo "Запусти обновление из папки afime с действующим файлом .env." >&2
+    exit 1
+fi
+
+repository=${AFIME_GITHUB_REPO:-aleksander431/afime.}
+project=${AFIME_COMPOSE_PROJECT:-${COMPOSE_PROJECT_NAME:-afime}}
+tag=${1:-}
+if [[ -z "$tag" ]]; then
+    tag=$(gh release view --repo "$repository" --json tagName --jq .tagName)
+fi
+if [[ ! "$tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+    echo "Недопустимый тег релиза: $tag" >&2
+    exit 1
+fi
+
+umask 077
+mkdir -p -- "$root/releases"
+exec 9>"$root/releases/.update.lock"
+if ! flock -n 9; then
+    echo "Обновление afime уже выполняется." >&2
+    exit 1
+fi
+
+release="$root/releases/$tag"
+if [[ ! -f "$release/compose.yaml" ]]; then
+    staging=$(mktemp -d "$root/releases/.incoming.XXXXXX")
+    trap 'rm -rf -- "$staging"' EXIT
+    gh release download "$tag" --repo "$repository" --archive=tar.gz --output "$staging/source.tar.gz"
+    mkdir -- "$staging/source"
+    tar -xzf "$staging/source.tar.gz" --strip-components=1 -C "$staging/source"
+    if [[ ! -f "$staging/source/compose.yaml" || ! -f "$staging/source/Dockerfile" ]]; then
+        echo "В релизе $tag не найдены файлы afime для Docker Compose." >&2
+        exit 1
+    fi
+    mv -T -- "$staging/source" "$release"
+fi
+
+compose=(docker compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" --profile rutracker)
+"${compose[@]}" config --quiet
+"${compose[@]}" up -d --build --wait --wait-timeout 120
+echo "afime обновлён до $tag."

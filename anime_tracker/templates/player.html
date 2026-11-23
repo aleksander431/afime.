@@ -1,0 +1,85 @@
+{% extends "catalog/base.html" %}
+{% load static %}
+{% block title %}{% if viewing %}{{ viewing.title }}{% else %}Поиск раздач{% endif %} · afime{% endblock %}
+{% block content %}
+<section class="player">
+  {% if viewing %}
+    <div class="watch-heading">
+      {% if anime %}{% include "catalog/thumb.html" with anime=anime only %}{% endif %}
+      <div>
+        <a class="player-back" href="{% url 'anime-detail' viewing.id %}">← К карточке аниме</a>
+        <h1>{{ viewing.title }}</h1>
+        {% if viewing.episode and anime.kind != "movie" %}<p>Серия {{ viewing.episode }}</p>{% endif %}
+      </div>
+    </div>
+  {% else %}
+    <h1>Поиск раздач</h1>
+    <form class="player-search" action="{% url 'player' %}" method="get">
+      <label for="query">Название аниме или раздачи</label>
+      <input name="q" id="query" value="{{ query }}" maxlength="200" required>
+      <button>Найти</button>
+    </form>
+  {% endif %}
+  {% if error %}
+    <p class="catalog-notice" role="alert">{{ error }}
+      {% if viewing %}<a href="{% url 'anime-watch' viewing.id %}{% if viewing.episode %}?episode={{ viewing.episode }}{% endif %}">Повторить поиск</a>{% endif %}
+    </p>
+  {% endif %}
+  {% if return_to_file %}
+    <p><a href="{% url 'player-watch' return_to_file %}">Вернуться к предыдущему видео</a></p>
+  {% endif %}
+  {% if partial %}<p class="catalog-notice" role="status">Часть запросов не удалась. Результаты могут быть неполными.</p>{% endif %}
+
+  {% if viewing or token or files or searched or pending or return_to_previous %}
+    <div class="watch-layout">
+      <div class="watch-screen">
+        {% if token %}
+          {% include "player/video.html" %}
+        {% else %}
+          <div class="watch-idle">
+            {% if anime.poster_url %}<img class="cover-backdrop" src="{{ anime.poster_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
+            {% if pending %}
+              <p role="status">TorrServer загружает список файлов.</p>
+              <a href="{% url 'player-files' %}">Обновить список</a>
+              <script>setTimeout(() => location.reload(), 2000);</script>
+            {% elif files %}
+              <p>Выбери видеофайл</p>
+              {% if title %}<small>{{ title }}</small>{% endif %}
+            {% elif releases %}
+              <p>Выбери озвучку или раздачу</p>
+            {% elif searched and not error %}
+              <p>Пока не найдено.</p>
+            {% endif %}
+          </div>
+          {% if episode_strip %}{% include "player/episodes.html" %}{% endif %}
+        {% endif %}
+        {% if return_to_previous and not return_to_file %}
+          <form id="player-previous-source" action="{% url 'player-restore-source' %}" method="post"{% if token %} hidden{% endif %}>
+            {% csrf_token %}
+            <button type="submit" class="notice-link">Вернуться к предыдущему видео</button>
+          </form>
+        {% endif %}
+      </div>
+      <aside class="watch-sidebar" aria-label="Источники и дорожки">
+        {% if mkv %}
+          <div class="tracks">
+            <label hidden>Звуковая дорожка <select id="mkv-audio"></select></label>
+            <label hidden>Субтитры <select id="mkv-subtitles"></select></label>
+          </div>
+        {% endif %}
+        {% if files and not token %}
+          <section class="watch-sources">
+            <h2>Файлы раздачи</h2>
+            {% include "player/file_options.html" %}
+          </section>
+        {% endif %}
+        {% if releases %}
+          {% include "player/sources.html" %}
+        {% elif viewing and not pending and not searched and not error %}
+          <p><a href="{% url 'anime-watch' viewing.id %}{% if viewing.episode %}?episode={{ viewing.episode }}{% endif %}">Найти другие раздачи</a></p>
+        {% endif %}
+      </aside>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

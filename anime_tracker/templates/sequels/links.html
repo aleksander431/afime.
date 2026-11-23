@@ -1,0 +1,8 @@
+<ul class="anime-relations sequel-links">
+  {% for sequel in sequel_links %}
+    <li>
+      <a href="{% url 'anime-detail' sequel.related_id %}">{{ sequel.title }}</a>
+      <span>{{ sequel.sequel_stage_label }}</span>
+    </li>
+  {% endfor %}
+</ul>

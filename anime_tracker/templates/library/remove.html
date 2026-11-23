@@ -1,0 +1,13 @@
+{% extends "catalog/base.html" %}
+{% block title %}Убрать из списка · Anime Tracker{% endblock %}
+{% block content %}
+  <h1>Убрать из списка?</h1>
+  <p>{{ anime.title }}</p>
+  <p>Будут удалены статус просмотра и отметки по сериям.</p>
+  <form class="personal-controls" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="confirm" value="1">
+    <button type="submit">Убрать</button>
+    <a href="{% url 'anime-detail' anime.pk %}#my-anime">Отмена</a>
+  </form>
+{% endblock %}

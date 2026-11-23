@@ -1,0 +1,7 @@
+{% if anime.episodes %}
+  {{ anime.episodes_aired|default_if_none:"?" }} из {{ anime.episodes }} серий
+{% elif anime.episodes_aired %}
+  Вышло серий: {{ anime.episodes_aired }}
+{% else %}
+  Число серий уточняется
+{% endif %}

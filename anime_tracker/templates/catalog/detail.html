@@ -1,0 +1,104 @@
+{% extends "catalog/base.html" %}
+{% load static %}
+{% block title %}{{ anime.title|default:"Карточка аниме" }} · Anime Tracker{% endblock %}
+{% block extra_head %}
+  {{ block.super }}
+  <script src="{% static 'personal-actions.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+  {% if problem %}
+    <div class="catalog-notice" role="status">
+      <p>{{ problem }}
+        {% if anime.synced_at %}Данные карточки обновлены {{ anime.synced_at|date:"d.m.Y H:i T" }}.{% endif %}
+      </p>
+      <a href="{{ request.get_full_path }}">Повторить запрос</a>
+    </div>
+  {% endif %}
+
+  {% if anime %}
+      <article class="anime-detail">
+        {% if anime.poster_url %}<img class="cover-backdrop" src="{{ anime.poster_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
+        {% include "catalog/poster.html" with anime=anime only %}
+        <div class="detail-heading">
+          <p class="anime-status">{{ anime.kind_label }} · {{ anime.status_label }}</p>
+          <h1>{{ anime.title }}</h1>
+          {% if anime.other_titles %}<p class="anime-aliases">{{ anime.other_titles|join:" · " }}</p>{% endif %}
+        </div>
+        <div class="detail-meta">
+          <dl class="anime-facts">
+            <div><dt>Серии</dt><dd>{% include "catalog/episodes.html" with anime=anime only %}</dd></div>
+            <div><dt>Начало показа</dt><dd>{{ anime.aired_on|default:"Дата уточняется" }}</dd></div>
+            {% if anime.released_on %}<div><dt>Окончание показа</dt><dd>{{ anime.released_on }}</dd></div>{% endif %}
+            {% if anime.score %}<div><dt>Рейтинг Shikimori</dt><dd>{{ anime.score }} из 10</dd></div>{% endif %}
+          </dl>
+          <div class="anime-actions">
+              <a class="catalog-button" href="{% url 'anime-watch' anime.pk %}{% if episode_next %}?episode={{ episode_next }}{% endif %}">Смотреть</a>
+            {% if anime.source_url %}<a href="{{ anime.source_url }}" rel="noreferrer">На Shikimori</a>{% endif %}
+          </div>
+        </div>
+      </article>
+
+      <nav class="detail-nav" aria-label="Разделы карточки">
+        {% if related_cards %}<a href="#anime-relations">Связанные аниме</a>{% endif %}
+        {% if anime.description %}<a href="#anime-overview">Описание</a>{% endif %}
+        {% if episode_marks %}<a href="#my-episodes">{% if anime.kind == "movie" %}Просмотр{% else %}Серии{% endif %}</a>{% endif %}
+        <a href="#my-anime">Мои отметки</a>
+      </nav>
+
+      <div class="detail-body">
+        <div class="detail-main">
+          {% if anime.genres %}
+            <ul class="detail-tags" aria-label="Жанры и темы">
+              {% for genre in anime.genres %}
+                <li>
+                  {% if genre.kind == "genre" %}
+                    <a class="detail-tag" href="{% url 'catalog' %}?status=all&amp;genre={{ genre.id }}">{{ genre.name }}</a>
+                  {% else %}
+                    <span class="detail-tag">{% if genre.kind == "theme" %}# {% endif %}{{ genre.name }}</span>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+          {% if release_event and anime.status == "ongoing" %}
+            <section class="detail-schedule" aria-labelledby="detail-schedule-title">
+              <div>
+                <h2 id="detail-schedule-title">Дата выхода серий</h2>
+                {% if release_event.at and not release_event.awaiting_confirmation %}
+                  <small>В твоём часовом поясе</small>
+                {% endif %}
+              </div>
+              <div class="detail-schedule-episode">
+                <strong>{% if release_event.episode_number %}{{ release_event.episode_number }} серия{% else %}Ближайшая серия{% endif %}</strong>
+                {% if release_event.awaiting_confirmation %}
+                  <small>Ждём подтверждения выхода</small>
+                {% elif release_event.at %}
+                  <time datetime="{{ release_event.at|date:'c' }}">{{ release_event.at|date:"j E" }} · {{ release_event.at|time:"H:i" }}</time>
+                {% else %}
+                  <small>Дата уточняется</small>
+                {% endif %}
+              </div>
+            </section>
+          {% endif %}
+          {% if related_cards %}
+            <section class="anime-section" id="anime-relations">
+              <h2 id="anime-relations-title">Связанные аниме</h2>
+              <ul class="related-cards" aria-labelledby="anime-relations-title" tabindex="0">
+                {% for relation, related in related_cards %}
+                  {% include "catalog/card.html" with anime=related relation_label=relation.label only %}
+                {% endfor %}
+              </ul>
+            </section>
+          {% endif %}
+          {% if anime.description %}
+            <section class="anime-section" id="anime-overview">
+              <h2>Описание</h2>
+              <p>{{ anime.description|linebreaksbr }}</p>
+            </section>
+          {% endif %}
+          {% if episode_marks %}{% include "library/episodes.html" %}{% endif %}
+        </div>
+        <div class="detail-personal">{% include "library/actions.html" %}</div>
+      </div>
+  {% endif %}
+{% endblock %}

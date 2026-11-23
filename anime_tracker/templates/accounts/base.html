@@ -1,0 +1,49 @@
+{% load static %}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}afime · Anime Tracker{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'site.css' %}">
+  {% block extra_head %}{% endblock %}
+  {% if user.is_authenticated %}
+    <script src="{% static 'calendar-timezone.js' %}" {% if auto_timezone %}data-refresh{% endif %} defer></script>
+  {% endif %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main-content">К содержанию</a>
+  <header class="site-header">
+    {% with current=request.resolver_match.url_name %}
+      <div class="site-top shell">
+        <a class="site-brand" href="{% url 'home' %}" aria-label="afime · Главная"><span aria-hidden="true"></span>afime</a>
+        {% if user.is_authenticated %}
+          {% if current != "catalog" %}
+            <form class="site-search" method="get" action="{% url 'catalog' %}" role="search">
+              <input type="search" name="q" aria-label="Название аниме" placeholder="Найти аниме" maxlength="150" required>
+              <button type="submit">Поиск</button>
+            </form>
+          {% endif %}
+          <div class="site-personal">
+            {% include "notifications/nav.html" %}
+            <a href="{% url 'account' %}"{% if current == "account" %} aria-current="page"{% endif %}>Аккаунт</a>
+          </div>
+        {% elif current != "login" %}
+          <a class="site-sign-in" href="{% url 'login' %}">Войти</a>
+        {% endif %}
+      </div>
+      {% if user.is_authenticated %}
+        <nav class="site-nav shell" aria-label="Основная навигация">
+          <a href="{% url 'home' %}"{% if current == "home" %} aria-current="page"{% endif %}>Главная</a>
+          <a href="{% url 'catalog' %}"{% if current == "catalog" or current == "anime-detail" %} aria-current="page"{% endif %}>Каталог</a>
+          <a href="{% url 'my-list' %}"{% if current == "my-list" %} aria-current="page"{% endif %}>Мой список</a>
+          <a href="{% url 'calendar' %}"{% if current == "calendar" %} aria-current="page"{% endif %}>Календарь</a>
+          <a href="{% url 'sequels' %}"{% if current == "sequels" %} aria-current="page"{% endif %}>Продолжения</a>
+        </nav>
+      {% endif %}
+    {% endwith %}
+  </header>
+  <main id="main-content" class="site-main shell">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

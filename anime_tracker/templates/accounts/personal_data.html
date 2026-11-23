@@ -1,0 +1,50 @@
+{% extends "accounts/base.html" %}
+{% block title %}Экспорт и восстановление · afime{% endblock %}
+{% block content %}
+  <a href="{% url 'account' %}">← Мой аккаунт</a>
+  <h1>Экспорт и восстановление данных</h1>
+  {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+
+  <section>
+    <h2>Экспорт</h2>
+    <a class="catalog-button" href="{% url 'account-data-download' %}">Скачать мои данные</a>
+  </section>
+
+  <section>
+    <h2>Восстановление</h2>
+    {% if preview %}
+      <h3>Предпросмотр</h3>
+      <p>При совпадении сохранятся записи текущего аккаунта.</p>
+      {% if preview.has_changes %}
+        <ul>
+          {% for label, count in preview.counts %}
+            {% if count %}<li>{{ label }} — {{ count }}</li>{% endif %}
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p>Новых записей для восстановления нет.</p>
+      {% endif %}
+      {% if preview.titles %}
+        <details class="account-data-titles">
+          <summary>Тайтлы в файле</summary>
+          <ul>{% for title in preview.titles %}<li>{{ title }}</li>{% endfor %}</ul>
+          {% if preview.other_titles %}<p>Другие тайтлы — {{ preview.other_titles }}</p>{% endif %}
+        </details>
+      {% endif %}
+      <form method="post" class="account-data-form">
+        {% csrf_token %}
+        <input type="hidden" name="token" value="{{ draft_token }}">
+        {% if preview.has_changes %}<button name="action" value="restore">Подтвердить восстановление</button>{% endif %}
+        <button name="action" value="cancel">{% if preview.has_changes %}Отмена{% else %}Выбрать другой файл{% endif %}</button>
+      </form>
+    {% else %}
+      <form method="post" enctype="multipart/form-data" class="account-data-form">
+        {% csrf_token %}
+        <label for="personal-backup">Файл экспорта afime (JSON до 16 МБ)</label>
+        <input type="file" name="backup" id="personal-backup" accept=".json,application/json" required>
+        <button name="action" value="preview">Проверить файл</button>
+      </form>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -1,0 +1,10 @@
+diff --git a/Infrastructure/Trackers/Rutracker/RutrackerCategories.cs b/Infrastructure/Trackers/Rutracker/RutrackerCategories.cs
+--- a/Infrastructure/Trackers/Rutracker/RutrackerCategories.cs
++++ b/Infrastructure/Trackers/Rutracker/RutrackerCategories.cs
+@@ -147,5 +147,6 @@
+             ["1105"] = new() { Types = new[] { "anime" }, TitleKind = RutrackerTitleKind.NonStandard, QuickParse = true },
+             ["2491"] = new() { Types = new[] { "anime" }, TitleKind = RutrackerTitleKind.NonStandard, QuickParse = true },
+             ["1389"] = new() { Types = new[] { "anime" }, TitleKind = RutrackerTitleKind.NonStandard, QuickParse = true },
++            ["1391"] = new() { Types = new[] { "anime" }, TitleKind = RutrackerTitleKind.NonStandard, QuickParse = true },
+             ["33"] = new() { Types = new[] { "anime" }, TitleKind = RutrackerTitleKind.NonStandard, QuickParse = true },
+             ["1106"] = new() { Types = new[] { "anime" }, TitleKind = RutrackerTitleKind.NonStandard, QuickParse = true },

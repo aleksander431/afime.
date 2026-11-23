@@ -1,0 +1,7 @@
+<div class="poster">
+  {% if anime.poster_url %}
+    <img src="{{ anime.poster_url }}" alt="" width="240" height="340" loading="lazy" referrerpolicy="no-referrer">
+  {% else %}
+    <span>Постер недоступен</span>
+  {% endif %}
+</div>

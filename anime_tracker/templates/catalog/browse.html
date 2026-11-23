@@ -1,0 +1,63 @@
+{% extends "catalog/base.html" %}
+{% load static %}
+{% block title %}Каталог аниме · afime{% endblock %}
+{% block extra_head %}
+  {{ block.super }}
+  <script src="{% static 'catalog-filters.js' %}" defer></script>
+  <script src="{% static 'catalog-scroll.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+  <h1>Каталог аниме</h1>
+  <div class="catalog-layout">
+    <div class="catalog-toolbar">
+      <div class="catalog-query" role="search">
+        <div>{{ form.q.label_tag }}{{ form.q }}</div>
+        <div>{{ form.order.label_tag }}{{ form.order }}</div>
+        <button type="submit" form="catalog-filters">Найти</button>
+      </div>
+      <nav class="catalog-tabs" aria-label="Статус аниме">
+        {% for label, url, selected in tabs %}
+          <a href="{{ url }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+
+    <form id="catalog-filters" class="catalog-filters catalog-filter-sidebar" method="get" action="{% url 'catalog' %}">
+      {{ form.status }}
+      <details open{% if not filters_in_use %} data-collapse-on-mobile{% endif %}>
+        <summary>Фильтры</summary>
+        <div class="catalog-fields">
+          <div>{{ form.genre.label_tag }}{{ form.genre }}</div>
+          <div>{{ form.kind.label_tag }}{{ form.kind }}</div>
+          <div>{{ form.year.label_tag }}{{ form.year }}</div>
+          <div>{{ form.season.label_tag }}{{ form.season }}</div>
+        </div>
+        {% if status == 'anons' %}
+          <label class="catalog-dated">{{ form.dated }} {{ form.dated.label }}</label>
+        {% endif %}
+        <div class="catalog-filter-actions">
+          <a href="{% url 'catalog' %}">Сбросить</a>
+          <button type="submit">Применить</button>
+        </div>
+      </details>
+    </form>
+
+    <section class="catalog-results" aria-label="Результаты каталога">
+      {% if not valid %}<div class="catalog-notice" role="alert">{{ form.errors }}</div>{% endif %}
+      {% if listing.problem %}
+        <div class="catalog-notice" role="status">
+          <p>{{ listing.problem }}
+            {% if listing.fetched_at %}Сохранённая выдача от {{ listing.fetched_at|date:"d.m.Y H:i T" }}.{% endif %}
+          </p>
+          <a href="{{ request.get_full_path }}">Повторить запрос</a>
+        </div>
+      {% endif %}
+
+      {% include "catalog/batch.html" %}
+      {% if not listing.animes and not next_page and valid and not listing.problem %}
+        <p class="catalog-notice" role="status">Аниме не найдено. Измени название или фильтры.</p>
+      {% endif %}
+      <p class="catalog-load-status" data-catalog-status role="status"></p>
+    </section>
+  </div>
+{% endblock %}

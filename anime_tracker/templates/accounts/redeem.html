@@ -1,0 +1,18 @@
+{% extends "accounts/base.html" %}
+{% block content %}
+  {% if form %}
+    {% if reset %}
+      <h1>Новый пароль</h1>
+    {% else %}
+      <h1>Создать аккаунт</h1>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit">{% if reset %}Сохранить пароль{% else %}Зарегистрироваться{% endif %}</button>
+    </form>
+  {% else %}
+    <h1>Ссылка недоступна</h1>
+    <p>Попросите администратора выдать новую ссылку.</p>
+  {% endif %}
+{% endblock %}

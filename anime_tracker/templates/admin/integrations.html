@@ -1,0 +1,44 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+  <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Главная</a> &rsaquo; Интеграции</div>
+{% endblock %}
+{% block content %}
+  <form method="post" style="margin-bottom: 1rem;">
+    {% csrf_token %}
+    <input type="submit" value="Проверить подключения">
+  </form>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; max-width: 72rem;">
+    {% for row in rows %}
+      <section class="module" style="border: 1px solid var(--border-color); border-radius: 4px;">
+        <h2>{{ row.get_service_display }}</h2>
+        <div style="padding: .8rem;">
+          <p><strong>{{ row.get_status_display }}</strong></p>
+          {% if row.detail %}<p>{{ row.detail }}</p>{% endif %}
+          <dl>
+            <dt>Последняя проверка</dt>
+            <dd>{{ row.checked_at|date:"d.m.Y H:i T"|default:"—" }}</dd>
+            <dt>Последнее успешное подключение</dt>
+            <dd>{{ row.last_success_at|date:"d.m.Y H:i T"|default:"—" }}</dd>
+            {% if row.service == "jacred" %}
+              <dt title="По данным Torznab, без общего индексатора all">Настроенные индексаторы</dt>
+              <dd>{{ row.indexer_count|default_if_none:"—" }}</dd>
+              <dt>Трекеры с раздачами в локальной базе</dt>
+              <dd>{{ row.indexed_tracker_count|default_if_none:"—" }}</dd>
+            {% endif %}
+          </dl>
+          <details>
+            <summary>Как настроить</summary>
+            {% if row.service == "shikimori" %}
+              <p>Проверьте доступ в интернет с сервера и адрес GraphQL в <code>SHIKIMORI_GRAPHQL_URL</code> в файле <code>.env</code>.</p>
+            {% elif row.service == "jacred" %}
+              <p>Проверьте сервис <code>jacred</code>, адрес <code>JACRED_URL</code>, настройку <code>torznab.enable</code> и <code>JACRED_API_KEY</code>, если JacRed требует ключ.</p>
+            {% else %}
+              <p>Проверьте сервис <code>torrserver</code> и <code>TORRSERVER_URL</code> в файле <code>.env</code>. В Compose используется <code>http://torrserver:8090</code>.</p>
+            {% endif %}
+          </details>
+        </div>
+      </section>
+    {% endfor %}
+  </div>
+{% endblock %}

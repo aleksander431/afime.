@@ -1,0 +1,5 @@
+<div class="anime-card-cover">
+  {% include "catalog/poster.html" with anime=anime only %}
+  {% if anime.score %}<span class="card-score" aria-label="Рейтинг Shikimori {{ anime.score }}">★ {{ anime.score }}</span>{% endif %}
+  {% if anime.card_list_status %}<span class="card-personal-status">{{ anime.card_list_status }}</span>{% endif %}
+</div>

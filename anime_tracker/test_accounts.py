@@ -155,12 +155,20 @@ class AccountTests(TestCase):
     def test_invitation_post_requires_csrf(self):
         link, url = create_link()
         csrf_client = Client(enforce_csrf_checks=True)
-        response = csrf_client.post(url, {
+        fields = {
             "username": "viewer-two", "password1": PASSWORD, "password2": PASSWORD,
-        })
-        self.assertEqual(response.status_code, 403)
+        }
+        page = csrf_client.get(url, secure=True)
+        self.assertEqual(page.headers["Referrer-Policy"], "strict-origin")
+        self.assertEqual(csrf_client.post(url, fields, secure=True, HTTP_ORIGIN="https://testserver").status_code, 403)
         link.refresh_from_db()
         self.assertIsNone(link.used_at)
+        fields["csrfmiddlewaretoken"] = csrf_client.cookies["csrftoken"].value
+        self.assertRedirects(
+            csrf_client.post(url, fields, secure=True, HTTP_REFERER="https://testserver/"), reverse("login"),
+        )
+        link.refresh_from_db()
+        self.assertIsNotNone(link.used_at)
 
 
 @override_settings(PASSWORD_HASHERS=TEST_HASHERS)

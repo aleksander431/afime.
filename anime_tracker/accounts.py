@@ -171,5 +171,6 @@ def redeem_link(request, token):
         {"form": form, "reset": bool(link and link.user_id)},
         status=200 if link else 404,
     )
-    response.headers["Referrer-Policy"] = "no-referrer"
+    # Keep the invitation URL private while allowing an origin on the form POST.
+    response.headers["Referrer-Policy"] = "strict-origin" if form is not None else "no-referrer"
     return response

@@ -132,6 +132,26 @@ class AccountTests(TestCase):
             "username": "viewer", "password": PASSWORD,
         }).status_code, 302)
 
+    @override_settings(
+        ALLOWED_HOSTS=["afime.example.com"], SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"),
+    )
+    def test_csrf_accepts_same_https_origin_behind_proxy(self):
+        client = Client(enforce_csrf_checks=True, HTTP_HOST="afime.example.com", HTTP_X_FORWARDED_PROTO="https")
+        login_url = reverse("login")
+        response = client.get(login_url)
+        self.assertTrue(response.wsgi_request.is_secure())
+        credentials = {
+            "username": "viewer", "password": PASSWORD, "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+        }
+        with self.settings(SECURE_PROXY_SSL_HEADER=None):
+            plain = client.post(login_url, credentials, HTTP_ORIGIN="https://afime.example.com")
+            self.assertEqual(plain.status_code, 403)
+        self.assertEqual(client.post(login_url, credentials, HTTP_ORIGIN="https://other.example.com").status_code, 403)
+        self.assertRedirects(
+            client.post(login_url, credentials, HTTP_ORIGIN="https://afime.example.com"),
+            reverse("account"),
+        )
+
     def test_invitation_post_requires_csrf(self):
         link, url = create_link()
         csrf_client = Client(enforce_csrf_checks=True)

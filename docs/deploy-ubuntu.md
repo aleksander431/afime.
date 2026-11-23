@@ -59,6 +59,28 @@ ssh -N -L 8001:127.0.0.1:8000 user@host
 
 Для доступа по домашней сети задай в `.env` адрес Ubuntu в `APP_BIND`, добавь его в `DJANGO_ALLOWED_HOSTS` и выполни `docker compose -p afime up -d --no-deps web`. После этого проверь плеер с телефона через домашний Wi-Fi.
 
+## HTTPS через Nginx
+
+Если Nginx принимает HTTPS на том же сервере и передаёт запросы в afime по HTTP, добавь домен в `DJANGO_ALLOWED_HOSTS` и включи распознавание HTTPS за прокси. Сохрани остальные адреса из своего списка.
+
+```dotenv
+APP_BIND=127.0.0.1
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,afime.example.com
+DJANGO_TRUST_PROXY_HTTPS=1
+DJANGO_SECURE_COOKIES=1
+```
+
+В Nginx в существующем `location`, который направляет запросы в afime, передай исходный домен и перезапиши заголовок протокола значением, определённым самим Nginx.
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+Включай `DJANGO_TRUST_PROXY_HTTPS`, только если веб-порт afime доступен прокси по loopback или закрытой сети, а прокси перезаписывает заголовок клиента. `DJANGO_SECURE_COOKIES=1` подходит для доступа через HTTPS. [Настройка HTTPS-прокси в Django](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header) · [Заголовки прокси в Nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)
+
+После изменения конфига Nginx выполни `sudo nginx -t && sudo systemctl reload nginx`. Чтобы применить изменения `.env`, запусти обновление или пересоздай сервис `web` с текущим Compose-файлом. Затем открой страницу входа заново по HTTPS и войди в аккаунт. Ошибка `400` с `Invalid HTTP_HOST header` указывает на `DJANGO_ALLOWED_HOSTS`. При `403 CSRF` с `Origin checking failed` проверь оба заголовка и `DJANGO_TRUST_PROXY_HTTPS`.
+
 ## Обновление через GitHub Releases
 
 На Ubuntu один раз установи GitHub CLI и войди в аккаунт, у которого есть доступ к приватному репозиторию. Команда входа покажет код для подтверждения в браузере. [Установка GitHub CLI](https://cli.github.com/manual/installation)

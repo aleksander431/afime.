@@ -1,4 +1,5 @@
 {% extends "catalog/base.html" %}
+{% load static %}
 {% block title %}Мой список · Anime Tracker{% endblock %}
 {% block content %}
   <h1>Мой список</h1>
@@ -22,62 +23,11 @@
       </form>
 
       {% if page.object_list %}
-        <ul class="anime-grid">
-          {% for anime in page %}
-            <li class="library-card">
-              <a class="library-card-main" href="{% url 'anime-detail' anime.pk %}">
-                {% include "catalog/card-cover.html" with anime=anime only %}
-                <div class="anime-card-text">
-                  <h2 title="{{ anime.title }}">{{ anime.title }}</h2>
-                  <p>{{ anime.kind_label }}</p>
-                </div>
-              </a>
-              <div class="library-card-footer">
-                <p>Моя оценка {% if anime.my_rating %}{{ anime.my_rating }} из 10{% else %}—{% endif %}</p>
-                {% if anime.watched_count %}<p>Просмотрено: {{ anime.watched_count }}</p>{% endif %}
-                {% if anime.next_episode %}<p><a href="{% url 'anime-watch' anime.pk %}?episode={{ anime.next_episode }}">Следующая серия: {{ anime.next_episode }}</a></p>{% endif %}
-                {% if anime.next_episode or anime.undo_episode %}
-                  <div class="library-card-actions">
-                    {% if anime.next_episode %}
-                      <form method="post" action="{% url 'episode-change' anime.pk %}">
-                        {% csrf_token %}
-                        <input type="hidden" name="back" value="list">
-                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                        <button type="submit" name="episode_action" value="mark:{{ anime.next_episode }}" title="Отметить серию {{ anime.next_episode }}">+1 серия</button>
-                      </form>
-                    {% endif %}
-                    {% if anime.undo_episode %}
-                      <form method="post" action="{% url 'episode-change' anime.pk %}">
-                        {% csrf_token %}
-                        <input type="hidden" name="back" value="list">
-                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                        <button type="submit" name="episode_action" value="clear:{{ anime.undo_episode }}" title="Серия {{ anime.undo_episode }}">Отменить отметку</button>
-                      </form>
-                    {% endif %}
-                  </div>
-                {% endif %}
-                {% if tab == "bookmarks" and anime.my_status %}
-                  <p><a href="{% url 'list-remove' anime.pk %}">Убрать из списка</a></p>
-                {% endif %}
-              </div>
-              {% if tab == "bookmarks" %}
-                <form class="library-card-dismiss" action="{% url 'anime-personal' anime.pk %}" method="post">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="bookmark">
-                  <input type="hidden" name="bookmarked" value="0">
-                  <input type="hidden" name="back" value="bookmarks">
-                  <button class="card-dismiss" type="submit" aria-label="Снять закладку с «{{ anime.title }}»" title="Снять закладку">
-                    <span aria-hidden="true">×</span>
-                  </button>
-                </form>
-              {% elif anime.my_status %}
-                <a class="library-card-dismiss card-dismiss" href="{% url 'list-remove' anime.pk %}" aria-label="Убрать «{{ anime.title }}» из списка" title="Убрать из списка">
-                  <span aria-hidden="true">×</span>
-                </a>
-              {% endif %}
-            </li>
-          {% endfor %}
-        </ul>
+        {% include "library/batch.html" %}
+        {% if next_page %}
+          <p class="catalog-load-status" data-catalog-status role="status"></p>
+          <script src="{% static 'catalog-scroll.js' %}" defer></script>
+        {% endif %}
       {% elif not form.errors %}
         <div class="catalog-notice">
           {% if form.q.value %}
@@ -89,14 +39,6 @@
           {% endif %}
           <a href="{% url 'catalog' %}">Открыть каталог</a>
         </div>
-      {% endif %}
-
-      {% if next_page or previous_page %}
-        <nav class="catalog-pagination" aria-label="Страницы списка">
-          {% if previous_page %}<a href="{{ previous_page }}">Назад</a>{% endif %}
-          <span>Страница {{ page.number }}</span>
-          {% if next_page %}<a href="{{ next_page }}">Дальше</a>{% endif %}
-        </nav>
       {% endif %}
     </section>
   </div>

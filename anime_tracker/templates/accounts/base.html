@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}afime · Anime Tracker{% endblock %}</title>
+  <link rel="icon" href="{% static 'afime-mark.svg' %}" type="image/svg+xml" sizes="any">
   <link rel="stylesheet" href="{% static 'site.css' %}">
   {% block extra_head %}{% endblock %}
   {% if user.is_authenticated %}
@@ -15,7 +16,10 @@
   <header class="site-header">
     {% with current=request.resolver_match.url_name %}
       <div class="site-top shell">
-        <a class="site-brand" href="{% url 'home' %}" aria-label="afime · Главная"><span aria-hidden="true"></span>afime</a>
+        <a class="site-brand" href="{% url 'home' %}" aria-label="afime · Главная">
+          <img src="{% static 'afime-mark.svg' %}" width="28" height="28" alt="">
+          afime
+        </a>
         {% if user.is_authenticated %}
           {% if current != "catalog" %}
             <form class="site-search" method="get" action="{% url 'catalog' %}" role="search" data-search-suggestions="{% url 'catalog-suggestions' %}">

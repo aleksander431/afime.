@@ -67,8 +67,7 @@ button.notice-link { color: var(--accent); background: transparent; padding: 0; 
 .site-header { border-bottom: 1px solid var(--line); background: #141f22; }
 .site-top { min-height: 4.5rem; display: flex; align-items: center; gap: clamp(1rem, 3vw, 2.5rem); padding-block: .65rem; }
 .site-brand { display: inline-flex; align-items: center; gap: .58rem; color: var(--text); text-decoration: none; font-size: 1.65rem; font-weight: 760; letter-spacing: -.08em; }
-.site-brand span { display: block; width: 1.45rem; aspect-ratio: 1; border-radius: .35rem; background: linear-gradient(145deg, var(--accent) 65%, #439d83 65%); position: relative; }
-.site-brand span::after { content: ""; position: absolute; inset: .36rem .39rem; border-inline-start: .19rem solid var(--accent-ink); border-inline-end: .19rem solid var(--accent-ink); transform: skewX(-19deg); }
+.site-brand img { display: block; flex: none; width: 1.75rem; height: 1.75rem; }
 .site-search { position: relative; flex: 0 1 34rem; display: flex; gap: .4rem; min-width: 0; margin-inline: auto; }
 .site-search input { font-size: .9rem; }
 .site-search button { padding: .4rem .7rem; color: var(--accent); background: var(--panel); border-color: var(--line); font-size: .84rem; }

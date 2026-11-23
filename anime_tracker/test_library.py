@@ -129,7 +129,7 @@ class LibraryTests(TestCase):
         self.change("status", status="completed")
         path = reverse("list-remove", args=[self.anime.pk])
         listing = self.client.get(self.list)
-        self.assertContains(listing, '<ul class="anime-grid">')
+        self.assertContains(listing, '<ul class="anime-grid" data-catalog-items>')
         self.assertContains(listing, f'<a class="library-card-main" href="{self.card}">')
         self.assertContains(listing, '<div class="anime-card-cover">')
         self.assertContains(listing, 'aria-label="Рейтинг Shikimori 8,84"')
@@ -183,6 +183,42 @@ class LibraryTests(TestCase):
                 AnimeRating.objects.create(user=self.owner, anime=anime, value=rating)
         self.assertEqual(self.listed(order="rating_asc"), [1, 3, 21, 2, self.anime.pk])
         self.assertEqual(self.listed(order="rating_desc"), [2, 1, 3, 21, self.anime.pk])
+
+    @patch("anime_tracker.library.PAGE_SIZE", 2)
+    def test_scroll_returns_only_the_next_filtered_batch_for_the_owner(self):
+        rows = (
+            (1, "Сезон А", "watching", 2, 4, self.owner),
+            (2, "Сезон Б", "watching", 2, 9, self.owner),
+            (3, "Сезон В", "watching", 2, 6, self.owner),
+            (4, "Сезон Г", "planned", 2, 10, self.owner),
+            (5, "Сезон Д", "watching", 0, 10, self.owner),
+            (6, "Другой тайтл", "watching", 2, 10, self.owner),
+            (7, "Сезон Е", "watching", 2, 10, self.other),
+        )
+        for pk, title, status, aired, rating, owner in rows:
+            anime = local_anime(pk, title, status="ongoing", episodes=12, episodes_aired=aired)
+            ListEntry.objects.create(user=owner, anime=anime, status=status)
+            AnimeRating.objects.create(user=owner, anime=anime, value=rating)
+
+        first = self.client.get(self.list, {"tab": "watching", "q": "сезон", "order": "rating_desc", "new_episodes": "1"})
+        self.assertEqual([anime.pk for anime in first.context["page"]], [2, 3])
+        self.assertContains(first, 'data-catalog-more="library"')
+        self.assertContains(first, "catalog-scroll.js")
+        self.assertNotContains(first, "Страницы списка")
+
+        next_url = self.list + first.context["next_page"]
+        last = self.client.get(next_url, headers={"X-Afime-Fragment": "library"})
+        self.assertEqual(last.headers["X-Afime-Fragment"], "library")
+        self.assertIn("no-store", last.headers["Cache-Control"])
+        self.assertContains(last, 'class="library-card"', count=1)
+        self.assertContains(last, 'data-anime-id="1"')
+        self.assertContains(last, 'name="episode_action" value="mark:1"')
+        self.assertNotContains(last, "data-catalog-next")
+        self.assertNotContains(last, "<h1>")
+        fallback = self.client.get(next_url)
+        self.assertContains(fallback, "<h1>Мой список</h1>")
+        self.assertContains(fallback, 'data-anime-id="1"')
+        self.source.assert_not_called()
 
     def test_personal_changes_are_available_with_saved_card_during_outage(self):
         Anime.objects.filter(pk=self.anime.pk).update(details_synced_at=None)

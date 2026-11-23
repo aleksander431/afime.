@@ -175,13 +175,20 @@ def my_list(request):
             params["new_episodes"] = "1"
         return "?" + urlencode(params)
 
-    return render(request, "library/list.html", {
-        "form": form,
-        "tabs": [(label, link(tab=value), tab == value) for value, label in TABS],
+    context = {
         "tab": tab,
         "page": page,
-        "previous_page": link(page=page.previous_page_number()) if page.has_previous() else None,
         "next_page": link(page=page.next_page_number()) if page.has_next() else None,
+    }
+    if request.headers.get("X-Afime-Fragment") == "library":
+        response = render(request, "library/batch.html", context)
+        response.headers["X-Afime-Fragment"] = "library"
+        return response
+
+    return render(request, "library/list.html", {
+        **context,
+        "form": form,
+        "tabs": [(label, link(tab=value), tab == value) for value, label in TABS],
     })
 
 

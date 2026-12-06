@@ -1,6 +1,6 @@
 {% extends "catalog/base.html" %}
 {% load static %}
-{% block title %}{% if viewing %}{{ viewing.title }}{% else %}Поиск раздач{% endif %} · afime{% endblock %}
+{% block title %}{% if viewing %}{{ viewing.title }}{% elif magnet_mode %}Плеер{% else %}Поиск раздач{% endif %} · afime{% endblock %}
 {% block content %}
 <section class="player">
   {% if viewing %}
@@ -12,6 +12,19 @@
         {% if viewing.episode and anime.kind != "movie" %}<p>Серия {{ viewing.episode }}</p>{% endif %}
       </div>
     </div>
+  {% elif magnet_mode %}
+    <h1>Плеер</h1>
+    {% if magnet_max_length %}
+      <form class="player-search" action="{% url 'player-magnet' %}" method="post">
+        {% csrf_token %}
+        <label for="magnet">Magnet-ссылка</label>
+        <input type="text" name="magnet" id="magnet" inputmode="url" placeholder="magnet:?xt=urn:btih:…"
+               maxlength="{{ magnet_max_length }}" autocomplete="off" spellcheck="false" required>
+        <button type="submit">Открыть</button>
+      </form>
+    {% else %}
+      <p><a class="player-back" href="{% url 'player-magnet' %}">← Открыть другую magnet-ссылку</a></p>
+    {% endif %}
   {% else %}
     <h1>Поиск раздач</h1>
     <form class="player-search" action="{% url 'player' %}" method="get">

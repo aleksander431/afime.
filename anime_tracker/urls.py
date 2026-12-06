@@ -43,6 +43,7 @@ urlpatterns = [
         name="notification-open",
     ),
     path("player/", player.search, name="player"),
+    path("player/magnet/", player.magnet, name="player-magnet"),
     path("player/select/", player.select, name="player-select"),
     path("player/restore-source/", player.restore_source, name="player-restore-source"),
     path("player/release-dubs/", player.release_dubs, name="player-release-dubs"),

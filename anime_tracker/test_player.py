@@ -96,6 +96,56 @@ class PlayerTests(TestCase):
         self.assertNotContains(result, "readme.txt")
         return client, result
 
+    def test_manual_magnet_validates_input_before_contacting_torrserver(self):
+        url = reverse("player-magnet")
+        client = Client(enforce_csrf_checks=True)
+        self.assertEqual(client.get(url).status_code, 302)
+        client.force_login(get_user_model().objects.create_user(username="magnet-input"))
+        self.assertContains(client.get(url), "Magnet-ссылка")
+        self.assertEqual(client.post(url, {"magnet": MAGNET}).status_code, 403)
+        for invalid in ("", "https://example.test/file.torrent", "magnet:?xt=urn:btih:invalid", MAGNET + "x" * 8192):
+            with self.subTest(magnet=invalid[:64]):
+                result = client.post(url, {"magnet": invalid}, HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value)
+                self.assertContains(result, "Вставьте magnet-ссылку", status_code=400)
+        self.upstream.assert_not_called()
+
+    def test_manual_magnet_opens_a_collection_and_supports_range_requests(self):
+        self.client.force_login(get_user_model().objects.create_user(username="magnet-viewer"))
+        self.upstream.side_effect = [
+            json_response({"hash": INFO_HASH}), json_response({"file_stats": FILES}),
+            UpstreamResponse(b"5678", 206, {"Content-Range": "bytes 5-8/10"}),
+        ]
+        magnet_url = reverse("player-magnet")
+        encoded_hash = b32encode(bytes.fromhex(INFO_HASH)).decode()
+        submitted = f" magnet:?xt=urn:btih:{encoded_hash}&tr=https://tracker.example.test/announce&dn=test "
+        result = self.client.post(magnet_url, {"magnet": submitted})
+        self.assertRedirects(result, reverse("player-files"), fetch_redirect_response=False)
+        request = self.upstream.call_args.args[0]
+        self.assertEqual(request.full_url, "http://torrserver.test/torrents")
+        self.assertEqual(json.loads(request.data)["link"], f"magnet:?xt=urn:btih:{INFO_HASH}")
+
+        files = self.client.get(reverse("player-files"))
+        self.assertContains(files, f'href="{magnet_url}" aria-current="page">Плеер</a>')
+        self.assertContains(files, "01.mp4")
+        self.assertContains(files, "02.mp4")
+        self.assertNotContains(files, "readme.txt")
+        watch = self.client.get(reverse("player-watch", args=[4]))
+        self.assertContains(watch, "Выбрать другой файл")
+        self.assertNotContains(watch, "playback-progress")
+        stream = reverse("player-stream", args=[watch.context["token"]])
+        self.assertEqual(Client().get(stream).status_code, 404)
+        response = self.client.get(stream, HTTP_RANGE="bytes=5-8")
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(response["Content-Range"], "bytes 5-8/10")
+        self.assertEqual(b"".join(response.streaming_content), b"5678")
+
+    def test_manual_magnet_with_one_video_skips_file_selection(self):
+        self.client.force_login(get_user_model().objects.create_user(username="magnet-video"))
+        self.upstream.side_effect = [json_response({"hash": INFO_HASH}), json_response({"file_stats": FILES[:1]})]
+        result = self.client.post(reverse("player-magnet"), {"magnet": MAGNET}, follow=True)
+        self.assertEqual(result.redirect_chain, [(reverse("player-files"), 302), (reverse("player-watch", args=[1]), 302)])
+        self.assertContains(result, "<video controls playsinline")
+
     @override_settings(KNABEN_SEARCH_URL="https://knaben.test/v2/search")
     def test_catalog_search_checks_every_distinct_title_and_preserves_viewing_context(self):
         cache.clear()

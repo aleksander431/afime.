@@ -53,6 +53,7 @@
           <a href="{% url 'my-list' %}"{% if current == "my-list" %} aria-current="page"{% endif %}>Мой список</a>
           <a href="{% url 'calendar' %}"{% if current == "calendar" %} aria-current="page"{% endif %}>Календарь</a>
           <a href="{% url 'sequels' %}"{% if current == "sequels" %} aria-current="page"{% endif %}>Продолжения</a>
+          <a href="{% url 'player-magnet' %}"{% if magnet_mode %} aria-current="page"{% endif %}>Плеер</a>
         </nav>
       {% endif %}
     {% endwith %}

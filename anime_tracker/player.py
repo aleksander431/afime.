@@ -8,12 +8,15 @@ from django.http import FileResponse, Http404, HttpResponse, HttpResponseBadRequ
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_POST, require_safe
+from django.views.decorators.http import require_GET, require_http_methods, require_POST, require_safe
 
 from . import dubs, episodes, media_services, mkv_player, playback, release_search, rutracker_details
 from .media_services import MediaServiceError
 from .models import Anime, ProgressState
 from .shikimori import positive_id
+
+
+MAX_MAGNET_LENGTH = 8192
 
 
 def stream_salt(request):
@@ -101,6 +104,32 @@ def search(request):
     except MediaServiceError as error:
         return page(request, query=query, error=str(error))
     return search_results(request, releases, partial, query=query)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def magnet(request):
+    form_context = {"magnet_mode": True, "magnet_max_length": MAX_MAGNET_LENGTH}
+    if request.method != "POST":
+        return page(request, **form_context)
+
+    link = request.POST.get("magnet", "").strip()
+    info_hash = media_services.magnet_info_hash(link) if len(link) <= MAX_MAGNET_LENGTH else None
+    if not info_hash:
+        return page(
+            request, status=400, error="Вставьте magnet-ссылку с хешем BitTorrent (btih).", **form_context,
+        )
+
+    # Manual input can include URLs that would be fetched from the server's network.
+    title = "Раздача по magnet-ссылке"
+    try:
+        added_hash = media_services.add_release({"link": f"magnet:?xt=urn:btih:{info_hash}", "title": title})
+    except MediaServiceError as error:
+        return page(request, status=502, error=str(error), **form_context)
+
+    request.session["torrent"] = {"hash": added_hash.lower(), "title": title, "deadline": time() + 45, "magnet_mode": True}
+    return redirect("player-files")
 
 
 @never_cache
@@ -220,7 +249,7 @@ def files(request):
         return redirect("player")
     viewing = torrent.get("viewing")
     resume_index = torrent.get("resume_index")
-    fallback = {"return_to_previous": bool(torrent.get("previous"))}
+    fallback = {"return_to_previous": bool(torrent.get("previous")), "magnet_mode": torrent.get("magnet_mode", False)}
     if "files" not in torrent:
         try:
             status = media_services.torrent_request(action="get", hash=torrent["hash"])
@@ -249,6 +278,8 @@ def files(request):
         return episode_search(viewing["id"], viewing["episode"])
     if not torrent["files"]:
         return page(request, viewing=viewing, error="В раздаче нет видеофайлов поддерживаемых типов.", **fallback)
+    if torrent.get("magnet_mode") and len(torrent["files"]) == 1:
+        return redirect("player-watch", index=next(iter(torrent["files"])))
     if torrent.pop("use_saved_file", False) and request.user.is_authenticated:
         request.session["torrent"] = torrent
         saved = playback.saved_file(request.user, viewing["id"], torrent, viewing["episode"])
@@ -311,7 +342,8 @@ def watch(request, index):
     return page(
         request, viewing=viewing, title=file["name"], token=token, mkv=mkv, index=index,
         files=sorted_files(torrent) if len(torrent["files"]) > 1 else {}, current_file=str(index),
-        current_release=torrent.get("release_id"), return_to_previous=bool(torrent.get("previous")), **context,
+        current_release=torrent.get("release_id"), return_to_previous=bool(torrent.get("previous")),
+        magnet_mode=torrent.get("magnet_mode", False), **context,
     )
 
 

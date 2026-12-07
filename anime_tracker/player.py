@@ -50,19 +50,33 @@ def release_details(release):
     }
 
 
+def saved_releases(request, anime_id):
+    saved = request.session.get("releases", {})
+    if (saved.get("viewing") or {}).get("id") == anime_id and saved.get("expires", 0) >= time():
+        return saved.get("results", {})
+    return {}
+
+
+def indexed_episodes(anime, releases):
+    if anime.status != Anime.Status.ONGOING or anime.kind == Anime.Kind.MOVIE:
+        return set()
+    confirmed = episodes.confirmed_episodes(anime)
+    maximum = episodes.total_episodes(anime) or episodes.MAX_EPISODE
+    indexed = set()
+    for release in releases:
+        if release.get("season_match", "") not in {"", "matched"}:
+            continue
+        for first, last in release_search.episode_ranges(release["title"]):
+            if first > 0:
+                indexed.update(range(max(confirmed + 1, first), min(last, maximum) + 1))
+    return indexed
+
+
 def page(request, status=200, **context):
     viewing = context.get("viewing")
     if viewing:
         anime = context.get("anime") or Anime.objects.filter(pk=viewing["id"]).first()
         context["anime"] = anime
-        if anime and request.user.is_authenticated and anime.kind != Anime.Kind.MOVIE:
-            current = viewing["episode"] or 0
-            limit = max(episodes.confirmed_episodes(anime), current)
-            start = (max(current, 1) - 1) // 24 * 24 + 1
-            marks = episodes.marks_for(request.user, anime).watched
-            context["episode_strip"] = [(number, number in marks) for number in range(start, min(start + 24, limit + 1))]
-            context["earlier_episode"] = start - 1 if start > 1 else None
-            context["later_episode"] = start + 24 if start + 24 <= limit else None
 
     if viewing and request.user.is_authenticated and "preferred_dub" not in context:
         context["preferred_dub"] = preferred_dub(request.user, viewing["id"])
@@ -70,15 +84,28 @@ def page(request, status=200, **context):
     saved = request.session.get("releases", {})
     source_view = saved.get("viewing")
     matching_search = viewing and source_view and viewing["id"] == source_view["id"]
-    if matching_search and saved["expires"] >= time() and "releases" not in context:
+    if viewing and "releases" not in context:
         context["releases"] = dict(sorted(
-            saved["results"].items(),
+            saved_releases(request, viewing["id"]).items(),
             key=lambda item: media_services.catalog_release_rank(item[1], viewing["episode"], context.get("preferred_dub")),
         ))
     releases = {identifier: release_details(release) for identifier, release in context.get("releases", {}).items()}
     for release in releases.values():
         if viewing and release_search.episode_rank(release["title"], viewing["episode"]) == 2:
             release["episode_match"] = "other"
+    if viewing and anime and request.user.is_authenticated and anime.kind != Anime.Kind.MOVIE:
+        current = viewing["episode"] or 0
+        confirmed = episodes.confirmed_episodes(anime)
+        indexed = indexed_episodes(anime, releases.values())
+        baseline = confirmed or current
+        available = sorted(set(range(1, baseline + 1)) | indexed | ({current} if current else set()))
+        start = (max(current, 1) - 1) // 24 * 24 + 1
+        marks = episodes.marks_for(request.user, anime).watched
+        context["episode_strip"] = [
+            (number, number in marks, number in indexed) for number in available if start <= number < start + 24
+        ]
+        context["earlier_episode"] = next((number for number in reversed(available) if number < start), None)
+        context["later_episode"] = next((number for number in available if number >= start + 24), None)
     context["releases"] = releases
     context["release_details_pending"] = any(release["details_pending"] for release in releases.values())
     choices = {key for release in releases.values() for key in release.get("dubs", ())}
@@ -353,7 +380,8 @@ def watch(request, index):
         label = playback.episode_label(file["name"])
         number = viewing["episode"] or (1 if limit == 1 else label[1] if label else None)
         if number and 1 <= number <= limit:
-            context = playback.open_episode(request, anime, number, torrent, index)
+            indexed = indexed_episodes(anime, saved_releases(request, anime.pk).values())
+            context = playback.open_episode(request, anime, number, torrent, index, indexed=indexed)
             viewing = {**viewing, "episode": number}
             if torrent.pop("dub", None):
                 request.session["torrent"] = torrent
@@ -405,7 +433,8 @@ def bind(request, index):
 def next_episode(request):
     mapping, _, _, current_index = playback.load_mapping(request, request.POST.get("token", ""))
     anime = mapping.state.anime
-    number = playback.next_number(request.user, anime, mapping.number)
+    indexed = indexed_episodes(anime, saved_releases(request, anime.pk).values())
+    number = playback.next_number(request.user, anime, mapping.number, indexed=indexed)
     if number is None:
         return redirect("anime-detail", anime_id=anime.pk)
     return open_in_torrent(request, mapping, current_index, number)
@@ -417,8 +446,10 @@ def next_episode(request):
 def choose_episode(request):
     mapping, _, _, current_index = playback.load_mapping(request, request.POST.get("token", ""))
     number = positive_id(request.POST.get("episode"))
-    limit = max(episodes.confirmed_episodes(mapping.state.anime), mapping.number)
-    if not number or number > limit:
+    anime = mapping.state.anime
+    limit = max(episodes.confirmed_episodes(anime), mapping.number)
+    indexed = indexed_episodes(anime, saved_releases(request, anime.pk).values())
+    if not number or (number > limit and number not in indexed):
         raise Http404
     if number == mapping.number:
         torrent = request.session.get("torrent", {})

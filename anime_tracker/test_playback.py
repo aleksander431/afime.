@@ -132,6 +132,38 @@ class PlaybackTests(TestCase):
         self.assertEqual(self.watch(4).context["viewing"]["episode"], 2)
         self.torrents.assert_not_called()
 
+    def test_player_offers_a_new_episode_from_a_matching_release_before_catalog_sync(self):
+        self.anime.status = Anime.Status.ONGOING
+        self.anime.episodes_aired = 1
+        self.anime.save(update_fields=["status", "episodes_aired"])
+        sources = [
+            {"title": "Тестовый тайтл [01–02 из 3]", "link": MAGNET, "season_match": "matched"},
+            {"title": "Тестовый тайтл (ТВ-2) [1–3]", "link": "magnet:?xt=urn:btih:" + "b" * 40,
+             "season_match": "other"},
+        ]
+        search_url = reverse("anime-watch", args=[self.anime.pk])
+        player_episode = reverse("player-episode")
+        with patch("anime_tracker.player.media_services.find_catalog_releases", return_value=(sources, False)):
+            search = self.client.get(search_url, {"episode": 1})
+        self.assertContains(search, 'aria-label="Серия 2, найдена в раздачах"')
+        self.assertNotContains(search, 'aria-label="Серия 3')
+
+        watch = self.watch()
+        self.assertContains(watch, 'aria-label="Серия 2, найдена в раздачах"')
+        self.assertContains(watch, "Следующая серия")
+        token = watch.context["progress_token"]
+        self.assertEqual(self.client.post(player_episode, {"token": token, "episode": 3}).status_code, 404)
+        self.assertRedirects(
+            self.client.post(player_episode, {"token": token, "episode": 2}), reverse("player-watch", args=[4]),
+            fetch_redirect_response=False,
+        )
+        self.set_torrent(self.client, files=FILES[:1])
+        watch = self.watch()
+        self.assertRedirects(self.next_episode(watch.context["progress_token"]), search_url + "?episode=2",
+                             fetch_redirect_response=False)
+        self.anime.refresh_from_db()
+        self.assertEqual(self.anime.episodes_aired, 1)
+
     def test_numbered_mkv_opens_automatically_and_manual_correction_is_private(self):
         folder = "Kusuriya no Hitorigoto 3 (WEBRip 1080p)"
         self.torrents.return_value["file_stats"] = [

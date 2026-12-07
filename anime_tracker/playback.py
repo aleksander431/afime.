@@ -167,14 +167,16 @@ def matching_file(files, number, title, total, current_index=None):
     return None, uncertain or bool(matches)
 
 
-def next_number(owner, anime, current):
+def next_number(owner, anime, current, *, indexed=()):
     watched = set(EpisodeProgress.objects.filter(
         state__user=owner, state__anime=anime,
     ).filter(Q(watched=True) | Q(finished=True)).values_list("number", flat=True)) | {current}
     confirmed = episodes.confirmed_episodes(anime)
     pending = episodes.first_unwatched(watched, confirmed)
-    if pending is not None or confirmed:
+    if pending is not None:
         return pending
+    if confirmed:
+        return min((number for number in indexed if number not in watched), default=None)
     limit = episodes.total_episodes(anime) or episodes.MAX_EPISODE
     return next((number for number in range(current + 1, limit + 1) if number not in watched), None)
 
@@ -189,7 +191,7 @@ def format_position(position):
     return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
 
 
-def open_episode(request, anime, number, torrent, index):
+def open_episode(request, anime, number, torrent, index, *, indexed=()):
     with transaction.atomic():
         state = episodes.locked_state(request.user, anime.pk)
         dub = torrent.get("dub")
@@ -218,7 +220,7 @@ def open_episode(request, anime, number, torrent, index):
         "other_position": position if not same_file else 0,
         "position_label": format_position(position),
         "episode_watched": bool(record and record.watched),
-        "has_next": next_number(request.user, anime, number) is not None,
+        "has_next": next_number(request.user, anime, number, indexed=indexed) is not None,
     }
 
 

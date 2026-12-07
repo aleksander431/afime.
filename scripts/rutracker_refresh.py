@@ -38,7 +38,7 @@ def refresh(stopping):
             result = request(f"/cron/rutracker/parse?{query}", timeout=300)
         except (OSError, HTTPException) as error:
             logger.warning("Ошибка обновления раздела %s (%s)", forum, error_label(error))
-            break
+            continue
         if result == f"{forum} - 0 - True":
             refreshed += 1
             logger.info("Раздел %s проверен", forum)

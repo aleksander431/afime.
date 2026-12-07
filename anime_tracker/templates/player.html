@@ -19,9 +19,10 @@
         {% csrf_token %}
         <label for="magnet">Magnet-ссылка</label>
         <input type="text" name="magnet" id="magnet" inputmode="url" placeholder="magnet:?xt=urn:btih:…"
-               maxlength="{{ magnet_max_length }}" autocomplete="off" spellcheck="false" required>
+               value="{{ magnet_link|default:'' }}" maxlength="{{ magnet_max_length }}" autocomplete="off" spellcheck="false" required>
         <button type="submit">Открыть</button>
       </form>
+      {% if magnet_file %}<p class="watch-file">Последний файл — {{ magnet_file }}{% if magnet_position %} · {{ magnet_position }}{% endif %}</p>{% endif %}
     {% else %}
       <p><a class="player-back" href="{% url 'player-magnet' %}">← Открыть другую magnet-ссылку</a></p>
     {% endif %}
@@ -72,13 +73,7 @@
           </form>
         {% endif %}
       </div>
-      <aside class="watch-sidebar" aria-label="Источники и дорожки">
-        {% if mkv %}
-          <div class="tracks">
-            <label hidden>Звуковая дорожка <select id="mkv-audio"></select></label>
-            <label hidden>Субтитры <select id="mkv-subtitles"></select></label>
-          </div>
-        {% endif %}
+      <aside class="watch-sidebar" aria-label="Источники видео">
         {% if files and not token %}
           <section class="watch-sources">
             <h2>Файлы раздачи</h2>

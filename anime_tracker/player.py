@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST, require_safe
 
-from . import dubs, episodes, media_services, mkv_player, playback, release_search, rutracker_details
+from . import dubs, episodes, magnet_playback, media_services, mkv_player, playback, release_search, rutracker_details
 from .media_services import MediaServiceError
 from .models import Anime, ProgressState
 from .shikimori import positive_id
@@ -160,6 +160,12 @@ def search(request):
 @require_http_methods(["GET", "HEAD", "POST"])
 def magnet(request):
     form_context = {"magnet_mode": True, "magnet_max_length": MAX_MAGNET_LENGTH}
+    saved = magnet_playback.last_file(request.user)
+    if saved:
+        form_context.update(
+            magnet_link=f"magnet:?xt=urn:btih:{saved.info_hash}", magnet_file=saved.file_name,
+            magnet_position=playback.format_position(saved.position_seconds) if saved.position_seconds else "",
+        )
     if request.method != "POST":
         return page(request, **form_context)
 
@@ -174,9 +180,13 @@ def magnet(request):
     except MediaServiceError as error:
         return page(request, status=502, error=str(error), **form_context)
 
-    request.session["torrent"] = {
-        "hash": added_hash.lower(), "title": release["title"], "deadline": time() + 45, "magnet_mode": True,
+    info_hash = added_hash.lower()
+    torrent = {
+        "hash": info_hash, "title": release["title"], "deadline": time() + 45, "magnet_mode": True,
     }
+    if saved and saved.info_hash == info_hash:
+        torrent["magnet_resume_index"] = saved.file_index
+    request.session["torrent"] = torrent
     return redirect("player-files")
 
 
@@ -329,6 +339,11 @@ def files(request):
         return episode_search(viewing["id"], viewing["episode"])
     if not torrent["files"]:
         return page(request, viewing=viewing, error="В раздаче нет видеофайлов поддерживаемых типов.", **fallback)
+    if "magnet_resume_index" in torrent:
+        index = torrent.pop("magnet_resume_index")
+        request.session["torrent"] = torrent
+        if str(index) in torrent["files"]:
+            return redirect("player-watch", index=index)
     if torrent.get("magnet_mode") and len(torrent["files"]) == 1:
         return redirect("player-watch", index=next(iter(torrent["files"])))
     if torrent.pop("use_saved_file", False) and request.user.is_authenticated:
@@ -375,7 +390,11 @@ def watch(request, index):
         mkv = mkv_player.media_token(request, torrent["hash"], index, playback.external_audio(torrent, index))
     viewing = torrent.get("viewing")
     context = {}
-    if viewing and request.user.is_authenticated:
+    if torrent.get("magnet_mode"):
+        if not request.user.is_authenticated:
+            raise Http404
+        context = magnet_playback.open_file(request, torrent, index)
+    elif viewing and request.user.is_authenticated:
         anime = get_object_or_404(Anime, pk=viewing["id"])
         limit = episodes.total_episodes(anime) or episodes.MAX_EPISODE
         label = playback.episode_label(file["name"])

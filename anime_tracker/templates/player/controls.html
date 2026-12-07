@@ -1,0 +1,46 @@
+{% if room_player %}<button id="room-reconnect" type="button" hidden>Подключить воспроизведение</button>{% endif %}
+<form id="video-controls" class="video-controls" aria-label="Управление видео" hidden
+      {% if room_player %}method="post" action="{% url 'watch-room-command' %}"{% endif %}>
+  {% if room_player %}{% csrf_token %}{% endif %}
+  <div class="video-buttons">
+    <button id="video-toggle" class="video-icon-button" type="button" aria-label="Воспроизвести" title="Воспроизвести" disabled>
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path data-icon="default" d="M8 5v14l11-7z"/>
+        <path data-icon="alternate" d="M7 5h4v14H7zm6 0h4v14h-4z"/>
+      </svg>
+    </button>
+    <span id="video-time">00:00</span>
+    <button id="video-sound" class="video-icon-button" type="button" aria-label="Включить звук" title="Включить звук" data-active>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5 6 9H3v6h3l5 4z"/>
+        <path data-icon="default" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+        <path data-icon="alternate" d="m16 9 6 6m0-6-6 6"/>
+      </svg>
+    </button>
+    <input id="video-volume" type="range" min="0" max="100" value="0" aria-label="Громкость">
+    <button id="video-fullscreen" class="video-icon-button" type="button" aria-label="На весь экран" title="На весь экран" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path data-icon="default" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+        <path data-icon="alternate" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>
+      </svg>
+    </button>
+    {% if mkv %}
+      <details class="video-track-settings">
+        <summary class="video-icon-button" aria-label="Звуковые дорожки и субтитры" title="Звуковые дорожки и субтитры">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="12" cy="5" r="1.8"/>
+            <circle cx="12" cy="12" r="1.8"/>
+            <circle cx="12" cy="19" r="1.8"/>
+          </svg>
+        </summary>
+        <div class="tracks">
+          <label hidden>Звуковая дорожка <select id="mkv-audio"></select></label>
+          <label hidden>Субтитры <select id="mkv-subtitles"></select></label>
+        </div>
+      </details>
+    {% endif %}
+  </div>
+  <input id="video-seek" type="range" min="0" max="0" step="0.1" value="0" data-player-seek
+         aria-label="{% if room_player %}Перемотать для всех{% else %}Перемотать{% endif %}"
+         aria-keyshortcuts="ArrowLeft ArrowRight" title="Стрелки перематывают на 10 секунд" disabled>
+</form>

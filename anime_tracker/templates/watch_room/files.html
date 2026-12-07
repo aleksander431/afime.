@@ -1,15 +1,30 @@
+{% load l10n %}
 {% if error %}
   <p role="alert">{{ error }}</p>
+  {% if restore_magnet %}
+    <form method="post" action="{% url 'watch-room-prepare' %}">
+      {% csrf_token %}
+      <input type="hidden" name="magnet" value="{{ restore_magnet }}">
+      <button type="submit">Загрузить раздачу заново</button>
+    </form>
+  {% endif %}
 {% elif pending %}
   <p data-room-pending>Получаем список файлов…</p>
 {% elif files %}
   <form method="post" action="{% url 'watch-room-select' %}">
     {% csrf_token %}
-    <input type="hidden" name="candidate" value="{{ candidate_id }}">
+    {% if media_revision %}
+      <input type="hidden" name="media_revision" value="{{ media_revision|unlocalize }}">
+    {% else %}
+      <input type="hidden" name="candidate" value="{{ candidate_id }}">
+    {% endif %}
     <label for="room-file">Видеофайл для общего просмотра</label>
     <select id="room-file" name="file" required>
-      {% for index, file in files.items %}<option value="{{ index }}">{{ file.path }}</option>{% endfor %}
+      {% for index, file in files.items %}<option value="{{ index }}"{% if index == selected_file %} selected{% endif %}>{{ file.path }}</option>{% endfor %}
     </select>
-    <button type="submit">Открыть для всех</button>
+    <div class="room-file-actions">
+      <button type="submit"{% if has_next %} class="room-file-choice"{% endif %}>Открыть для всех</button>
+      {% if has_next %}<button type="submit" name="next" value="1">Следующая серия</button>{% endif %}
+    </div>
   </form>
 {% endif %}

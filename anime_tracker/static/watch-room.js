@@ -2,13 +2,8 @@
   const room = document.querySelector("#watch-room");
   if (!room) return;
   const video = room.querySelector("video");
-  const screen = room.querySelector(".watch-screen");
-  const controls = document.querySelector("#room-controls");
-  const toggle = document.querySelector("#room-toggle");
-  const sound = document.querySelector("#room-sound");
-  const fullscreen = document.querySelector("#room-fullscreen");
-  const seek = document.querySelector("#room-seek");
-  const clock = document.querySelector("#room-time");
+  const controls = room.querySelector("#video-controls");
+  const seek = room.querySelector("#video-seek");
   const reconnect = document.querySelector("#room-reconnect");
   const status = document.querySelector("#room-status");
   const files = document.querySelector("#room-files");
@@ -19,7 +14,6 @@
   let sending = false;
   let polling = false;
   let stopped = false;
-  let dragging = false;
   let loadingPlayback = false;
   let autoplayBlocked = false;
   let alignedRevision;
@@ -30,10 +24,10 @@
     return Math.min(snapshot.position + elapsed, Number.isFinite(video.duration) ? video.duration : Infinity);
   }
 
-  function timeLabel(value) {
-    const seconds = Math.max(0, Math.floor(value));
-    const minutes = Math.floor(seconds / 60);
-    return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  function reconnectPlayback() {
+    autoplayBlocked = false;
+    reconnect.hidden = true;
+    applyState();
   }
 
   function applyState() {
@@ -43,13 +37,9 @@
     const hasDuration = Number.isFinite(duration) && duration > 0;
     const atEnd = hasDuration && target >= duration;
     const paused = snapshot.paused || atEnd;
-    toggle.textContent = paused ? "Воспроизвести" : "Пауза";
-    toggle.disabled = sending || video.readyState < 1;
-    seek.disabled = sending || !hasDuration;
-    if (hasDuration) seek.max = String(duration);
-    if (!dragging && !sending) seek.value = String(target);
-    clock.textContent = timeLabel(dragging ? Number(seek.value) : target)
-      + (hasDuration ? ` / ${timeLabel(duration)}` : "");
+    video.dispatchEvent(new CustomEvent("afime-controls-state", {
+      detail: { paused, position: target, busy: sending },
+    }));
     if (video.readyState < 1 || video.dataset.reloading) return;
     const now = performance.now();
     const newCommand = alignedRevision !== snapshot.revision;
@@ -161,50 +151,22 @@
   }
 
   if (video) {
-    toggle.addEventListener("click", () => {
+    video.addEventListener("afime-toggle", () => {
       if (!snapshot) return;
       const target = position();
       const atEnd = Number.isFinite(video.duration) && target >= video.duration;
       send(snapshot.paused || atEnd ? "play" : "pause", atEnd ? 0 : target);
     });
-    seek.addEventListener("pointerdown", () => { dragging = true; });
-    seek.addEventListener("pointerup", () => { dragging = false; });
-    seek.addEventListener("pointercancel", () => { dragging = false; });
-    seek.addEventListener("input", () => {
-      clock.textContent = `${timeLabel(Number(seek.value))} / ${timeLabel(video.duration)}`;
-    });
-    seek.addEventListener("change", () => {
-      dragging = false;
-      send("seek", Number(seek.value));
-    });
+    video.addEventListener("afime-seek-to", event => send("seek", event.detail));
     video.addEventListener("afime-seek-by", event => {
-      if (!snapshot || stopped || dragging) return;
+      if (!snapshot || stopped || seek.matches(":active")) return;
       const target = Math.max(0, Math.min(video.duration, position() + event.detail));
       send("seek", target);
     });
-    sound.addEventListener("click", () => {
-      video.muted = !video.muted;
-      sound.textContent = video.muted ? "Включить звук" : "Выключить звук";
-      if (!video.muted) {
-        autoplayBlocked = false;
-        reconnect.hidden = true;
-        applyState();
-      }
+    video.addEventListener("afime-reconnect", () => {
+      if (autoplayBlocked) reconnectPlayback();
     });
-    reconnect.addEventListener("click", () => {
-      autoplayBlocked = false;
-      reconnect.hidden = true;
-      applyState();
-    });
-    fullscreen.hidden = !((document.fullscreenEnabled && screen.requestFullscreen) || video.webkitEnterFullscreen);
-    fullscreen.addEventListener("click", () => {
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else if (document.fullscreenEnabled && screen.requestFullscreen) screen.requestFullscreen().catch(() => {});
-      else video.webkitEnterFullscreen?.();
-    });
-    document.addEventListener("fullscreenchange", () => {
-      fullscreen.textContent = document.fullscreenElement ? "Выйти из полноэкранного режима" : "На весь экран";
-    });
+    reconnect.addEventListener("click", reconnectPlayback);
     video.addEventListener("emptied", () => { alignedRevision = undefined; });
     for (const event of ["loadedmetadata", "canplay", "durationchange"]) video.addEventListener(event, applyState);
   }

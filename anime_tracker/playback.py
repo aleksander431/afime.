@@ -79,6 +79,35 @@ def file_order(path):
     return tuple(int(part) if i % 2 else part for i, part in enumerate(PATH_NUMBERS.split(path.casefold())))
 
 
+def is_extra(path):
+    return bool(EXTRA.search(path.stem)) or any(EXTRA_FOLDER.fullmatch(folder) for folder in path.parts[:-1])
+
+
+def next_in_collection(videos, current_index):
+    key = str(current_index)
+    if key not in videos:
+        return None
+    current = PurePosixPath(videos[key]["path"])
+    if is_extra(current):
+        return None
+
+    siblings = {}
+    for index, file in videos.items():
+        path = PurePosixPath(file["path"])
+        if path.parent == current.parent and not is_extra(path):
+            siblings[index] = file
+    label = episode_label(current.name)
+    if label:
+        next_index, _ = matching_file(siblings, label[1] + 1, "", None, current_index)
+        return str(next_index) if next_index is not None else None
+
+    if any(episode_label(file["name"]) for file in siblings.values()):
+        return None
+    ordered = sorted(siblings, key=lambda index: file_order(siblings[index]["path"]))
+    next_position = ordered.index(key) + 1
+    return ordered[next_position] if next_position < len(ordered) else None
+
+
 def external_audio(torrent, index):
     """Assign an MKA only when the file names identify a single video in the release."""
     if not torrent.get("audio_files"):
@@ -139,7 +168,7 @@ def matching_file(files, number, title, total, current_index=None):
     uncertain = False
     for index, file in files.items():
         path = PurePosixPath(file["path"])
-        if EXTRA.search(path.stem) or any(EXTRA_FOLDER.fullmatch(folder) for folder in path.parts[:-1]):
+        if is_extra(path):
             continue
         index = int(index)
         label = episode_label(path.name)
@@ -287,16 +316,25 @@ def set_dub(request):
     return HttpResponse(status=204)
 
 
+def progress_values(data):
+    values = [data.get(field, "") for field in ("position", "duration", "sequence")]
+    if any(not re.fullmatch(r"[0-9]{1,9}", value) for value in values):
+        return None
+    position, duration, sequence = map(int, values)
+    if max(position, duration) > MAX_SECONDS or (duration and position > duration) or not sequence:
+        return None
+    ended = data.get("ended") == "1" and duration > 0 and duration - position <= 2
+    return position, duration, sequence, ended
+
+
 @never_cache
 @login_required
 @require_POST
 def save(request):
-    values = [request.POST.get(field, "") for field in ("position", "duration", "sequence")]
-    if any(not re.fullmatch(r"[0-9]{1,9}", value) for value in values):
+    values = progress_values(request.POST)
+    if values is None:
         return HttpResponseBadRequest()
-    position, duration, sequence = map(int, values)
-    if max(position, duration) > MAX_SECONDS or (duration and position > duration) or not sequence:
-        return HttpResponseBadRequest()
+    position, duration, sequence, ended = values
     mapping, generation, run, index = load_mapping(request, request.POST.get("token", ""))
     with transaction.atomic():
         state = ProgressState.objects.select_for_update().get(pk=mapping.state_id)
@@ -307,7 +345,6 @@ def save(request):
         record, _ = state.episodes.get_or_create(number=mapping.number, defaults={"watched": False})
         if (run, sequence) <= (record.playback_run, record.playback_sequence):
             return HttpResponse(status=204)
-        ended = request.POST.get("ended") == "1" and duration > 0 and duration - position <= 2
         if ended and not record.watched and automatic_mark(request.user):
             record.watched = True
             episodes.advance(state)

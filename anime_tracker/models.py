@@ -322,6 +322,16 @@ class Notification(models.Model):
         return f"Вышли серии {self.first_episode}–{self.last_episode}"
 
 
+class MagnetPlayback(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE)
+    info_hash = models.CharField(max_length=40)
+    file_index = models.PositiveIntegerField()
+    file_name = models.TextField()
+    position_seconds = models.PositiveIntegerField(default=0)
+    playback_run = models.PositiveBigIntegerField(default=0)
+    playback_sequence = models.PositiveBigIntegerField(default=0)
+
+
 class WatchRoom(models.Model):
     info_hash = models.CharField(max_length=40, blank=True)
     file_index = models.PositiveIntegerField(default=0)

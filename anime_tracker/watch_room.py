@@ -29,6 +29,10 @@ def current_room():
     return WatchRoom.objects.filter(pk=ROOM_ID).first() or WatchRoom(pk=ROOM_ID)
 
 
+def room_magnet(room):
+    return f"magnet:?xt=urn:btih:{room.info_hash}" if room.info_hash else ""
+
+
 def room_state(room, now):
     position = room.position
     if not room.paused:
@@ -48,7 +52,7 @@ def index(request):
     room = current_room()
     context = {
         "room": room, "magnet_max_length": player.MAX_MAGNET_LENGTH,
-        "has_candidate": bool(request.session.get(CANDIDATE)),
+        "has_candidate": bool(request.session.get(CANDIDATE)), "room_magnet": room_magnet(room),
     }
     if room.media_revision:
         context["token"] = player.stream_token(request, room.info_hash, room.file_index, room.file_name, room.content_type)
@@ -102,7 +106,10 @@ def prepare(request):
     except media_services.MediaServiceError as error:
         messages.error(request, str(error))
         return redirect("watch-room")
-    request.session[CANDIDATE] = {"id": uuid4().hex, "hash": info_hash, "deadline": time() + 45}
+    request.session[CANDIDATE] = {
+        "id": uuid4().hex, "hash": info_hash, "deadline": time() + 45,
+        "restoring": info_hash == current_room().info_hash,
+    }
     return redirect("watch-room")
 
 
@@ -111,22 +118,37 @@ def prepare(request):
 @require_GET
 def files(request):
     candidate = request.session.get(CANDIDATE)
-    if not candidate:
+    room = current_room()
+    if candidate and candidate.get("restoring") and candidate["hash"] != room.info_hash:
+        candidate = None
+    if not candidate and not room.media_revision:
         return render(request, "watch_room/files.html")
+    info_hash = candidate["hash"] if candidate else room.info_hash
+    active = bool(room.media_revision and info_hash == room.info_hash)
+    problem = "TorrServer не получил список файлов."
     try:
-        stats = media_services.torrent_request(action="get", hash=candidate["hash"]).get("file_stats") or []
+        stats = media_services.torrent_request(action="get", hash=info_hash).get("file_stats") or []
     except media_services.MediaServiceError as error:
-        return render(request, "watch_room/files.html", {"error": str(error)})
+        stats = []
+        problem = str(error)
     if not stats:
-        if time() < candidate["deadline"]:
+        if candidate and time() < candidate["deadline"]:
             return render(request, "watch_room/files.html", {"pending": True})
-        return render(request, "watch_room/files.html", {"error": "TorrServer не получил список файлов."})
+        return render(request, "watch_room/files.html", {
+            "error": problem, "restore_magnet": room_magnet(room) if active else "",
+        })
     videos = media_services.video_files(stats)
     if not videos:
         return render(request, "watch_room/files.html", {"error": "В раздаче нет поддерживаемых видеофайлов."})
-    return render(request, "watch_room/files.html", {
-        "candidate_id": candidate["id"], "files": player.sorted_files({"files": videos}),
-    })
+    context = {"files": player.sorted_files({"files": videos})}
+    if active:
+        context.update(
+            selected_file=str(room.file_index), media_revision=room.media_revision,
+            has_next=playback.next_in_collection(videos, room.file_index) is not None,
+        )
+    else:
+        context["candidate_id"] = candidate["id"]
+    return render(request, "watch_room/files.html", context)
 
 
 @never_cache
@@ -134,15 +156,31 @@ def files(request):
 @require_POST
 def select_file(request):
     candidate = request.session.get(CANDIDATE)
-    if not candidate or candidate["id"] != request.POST.get("candidate"):
+    room = current_room()
+    saved = request.POST.get("media_revision")
+    if saved is not None:
+        if not room.media_revision or saved != str(room.media_revision):
+            messages.info(request, "Видео в комнате уже сменилось.")
+            return redirect("watch-room")
+        info_hash = room.info_hash
+    elif candidate and not candidate.get("restoring") and candidate["id"] == request.POST.get("candidate"):
+        info_hash = candidate["hash"]
+    else:
         raise Http404
     try:
-        stats = media_services.torrent_request(action="get", hash=candidate["hash"]).get("file_stats") or []
+        stats = media_services.torrent_request(action="get", hash=info_hash).get("file_stats") or []
     except media_services.MediaServiceError as error:
         messages.error(request, str(error))
         return redirect("watch-room")
-    file_index = request.POST.get("file", "")
     video_files = media_services.video_files(stats)
+    start_next = saved is not None and request.POST.get("next") == "1"
+    if start_next:
+        file_index = playback.next_in_collection(video_files, room.file_index)
+        if file_index is None:
+            messages.info(request, "Выберите следующую серию в списке файлов.")
+            return redirect("watch-room")
+    else:
+        file_index = request.POST.get("file", "")
     file = video_files.get(file_index)
     if file is None:
         raise Http404
@@ -151,13 +189,19 @@ def select_file(request):
     external_audio = playback.external_audio(audio, index) if file["type"] == "video/x-matroska" else []
     with transaction.atomic():
         room, _ = WatchRoom.objects.select_for_update().get_or_create(pk=ROOM_ID)
-        room.info_hash = candidate["hash"]
+        if saved is not None and saved != str(room.media_revision):
+            messages.info(request, "Видео в комнате уже сменилось.")
+            return redirect("watch-room")
+        if room.info_hash == info_hash and room.file_index == index:
+            request.session.pop(CANDIDATE, None)
+            return redirect("watch-room")
+        room.info_hash = info_hash
         room.file_index = index
         room.file_name = file["name"]
         room.content_type = file["type"]
         room.external_audio = external_audio
         room.position = 0
-        room.paused = True
+        room.paused = not start_next
         room.revision += 1
         room.media_revision = room.revision
         room.updated_at = timezone.now()

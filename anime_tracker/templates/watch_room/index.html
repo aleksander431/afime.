@@ -1,10 +1,6 @@
 {% extends "catalog/base.html" %}
 {% load static l10n %}
 {% block title %}Смотрим вместе · afime{% endblock %}
-{% block extra_head %}
-  {{ block.super }}
-  <script defer src="{% static 'watch-room.js' %}"></script>
-{% endblock %}
 {% block content %}
   <section class="player" id="watch-room" data-state-url="{% url 'watch-room-state' %}" data-media-revision="{{ room.media_revision|unlocalize }}">
     <h1>Смотрим вместе</h1>
@@ -14,18 +10,6 @@
       {% if token %}
         <div class="watch-screen">
           {% include "player/video.html" with title=room.file_name room_player=True %}
-          <form id="room-controls" class="room-controls" method="post" action="{% url 'watch-room-command' %}">
-            {% csrf_token %}
-            <div class="room-buttons">
-              <button id="room-toggle" type="button" disabled>Воспроизвести</button>
-              <button id="room-sound" class="room-secondary" type="button">Включить звук</button>
-              <button id="room-fullscreen" class="room-secondary" type="button" hidden>На весь экран</button>
-              <output id="room-time" for="room-seek">00:00</output>
-            </div>
-            <input id="room-seek" type="range" min="0" max="0" step="0.1" value="0" data-player-seek aria-label="Перемотать для всех"
-                   aria-keyshortcuts="ArrowLeft ArrowRight" title="Стрелки перематывают на 10 секунд" disabled>
-          </form>
-          <button id="room-reconnect" type="button" hidden>Подключить воспроизведение</button>
           <noscript><p>Для синхронизации совместного просмотра включите JavaScript.</p></noscript>
         </div>
       {% endif %}
@@ -35,20 +19,15 @@
           {% csrf_token %}
           <label for="room-magnet">Magnet-ссылка</label>
           <input id="room-magnet" name="magnet" type="text" inputmode="url" placeholder="magnet:?xt=urn:btih:…"
-                 maxlength="{{ magnet_max_length }}" autocomplete="off" spellcheck="false" required>
+                 value="{{ room_magnet }}" maxlength="{{ magnet_max_length }}" autocomplete="off" spellcheck="false" required>
           <button type="submit">Загрузить список файлов</button>
         </form>
         <div id="room-files" data-url="{% url 'watch-room-files' %}" aria-live="polite">
-          {% if has_candidate %}<p data-room-pending>Получаем список файлов…</p>{% endif %}
+          {% if has_candidate or room.media_revision %}<p data-room-pending>Получаем список файлов…</p>{% endif %}
         </div>
-        {% if mkv %}
-          <div class="tracks">
-            <label hidden>Звуковая дорожка <select id="mkv-audio"></select></label>
-            <label hidden>Субтитры <select id="mkv-subtitles"></select></label>
-          </div>
-        {% endif %}
       </aside>
       <p id="room-status" role="status"></p>
     </div>
   </section>
+  <script defer src="{% static 'watch-room.js' %}"></script>
 {% endblock %}

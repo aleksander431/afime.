@@ -3,8 +3,8 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from . import (
-    accounts, catalog_views, data_views, episodes, library, mkv_player, notifications, playback, player, schedule, sequel_views,
-    watch_room,
+    accounts, catalog_views, data_views, episodes, library, magnet_playback, mkv_player, notifications,
+    playback, player, schedule, sequel_views, watch_room,
 )
 from .views import dismiss_resume, health, home
 
@@ -45,6 +45,7 @@ urlpatterns = [
     ),
     path("player/", player.search, name="player"),
     path("player/magnet/", player.magnet, name="player-magnet"),
+    path("player/magnet/progress/", magnet_playback.save, name="player-magnet-progress"),
     path("player/select/", player.select, name="player-select"),
     path("player/restore-source/", player.restore_source, name="player-restore-source"),
     path("player/release-dubs/", player.release_dubs, name="player-release-dubs"),

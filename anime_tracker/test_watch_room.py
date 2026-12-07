@@ -64,6 +64,66 @@ class WatchRoomTests(TestCase):
         self.assertEqual(b"".join(content.streaming_content), b"test")
         self.assertFalse(EpisodeProgress.objects.exists())
 
+    def test_saved_release_opens_the_next_episode_for_everyone(self):
+        files = FILES + [
+            {"id": 2, "path": "Season/NCOP.mp4"},
+            {"id": 7, "path": "Season/03.mkv"},
+            {"id": 8, "path": "Season/03.AniLibria.mka"},
+            {"id": 11, "path": "Season 2/S02E03.mkv"},
+        ]
+        candidate = self.prepare_source(files)
+        select = reverse("watch-room-select")
+        self.assertRedirects(self.client.post(select, {"candidate": candidate, "file": "4"}), self.room)
+        room = WatchRoom.objects.get()
+        page = self.friend.get(self.room)
+        self.assertContains(page, f'value="magnet:?xt=urn:btih:{INFO_HASH}"')
+        self.assertContains(page, "data-room-pending")
+
+        listing_url = reverse("watch-room-files")
+        self.upstream.side_effect = [json_response({"file_stats": files}) for _ in range(3)]
+        listing = self.friend.get(listing_url)
+        self.assertContains(listing, '<option value="4" selected>Season/02.mp4</option>')
+        self.assertContains(listing, "Следующая серия")
+        switch = {"media_revision": str(room.media_revision), "next": "1"}
+        self.assertRedirects(self.friend.post(select, switch), self.room)
+        room.refresh_from_db()
+        self.assertEqual((room.info_hash, room.file_index, room.file_name), (INFO_HASH, 7, "03.mkv"))
+        self.assertEqual((room.position, room.paused), (0, False))
+        self.assertEqual([track["id"] for track in room.external_audio], ["mka-8"])
+        self.assertEqual(self.client.get(self.state).json()["media_revision"], room.media_revision)
+        self.assertContains(self.client.get(self.room), "03.mkv")
+        self.assertNotContains(self.client.get(listing_url), "Следующая серия")
+
+        self.assertRedirects(self.client.post(select, switch), self.room)
+        self.assertEqual(WatchRoom.objects.get().media_revision, room.media_revision)
+
+    def test_saved_release_can_be_loaded_again_without_losing_the_file_or_position(self):
+        room = WatchRoom.objects.create(
+            pk=1, info_hash=INFO_HASH, file_index=1, file_name="01.mp4", content_type="video/mp4",
+            media_revision=4, revision=5, position=42,
+        )
+        magnet = f"magnet:?xt=urn:btih:{INFO_HASH}"
+        listing_url = reverse("watch-room-files")
+        self.upstream.side_effect = [
+            json_response({}), json_response({"hash": INFO_HASH}),
+            json_response({"file_stats": FILES}), json_response({"file_stats": FILES}),
+        ]
+        missing = self.client.get(listing_url)
+        self.assertContains(missing, f'name="magnet" value="{magnet}"')
+        self.assertContains(missing, "Загрузить раздачу заново")
+        self.assertRedirects(self.client.post(reverse("watch-room-prepare"), {"magnet": magnet}), self.room)
+        self.assertEqual(json.loads(self.upstream.call_args.args[0].data)["link"], magnet)
+        self.assertContains(self.client.get(listing_url), '<option value="1" selected>Season/01.mp4</option>')
+        room.refresh_from_db()
+        self.assertEqual((room.file_index, room.position, room.revision), (1, 42, 5))
+
+        new_hash = "b" * 40
+        WatchRoom.objects.filter(pk=room.pk).update(
+            info_hash=new_hash, file_index=4, file_name="02.mp4", media_revision=6, revision=6,
+        )
+        self.assertContains(self.client.get(listing_url), '<option value="4" selected>Season/02.mp4</option>')
+        self.assertEqual(json.loads(self.upstream.call_args.args[0].data)["hash"], new_hash)
+
     def test_play_pause_seek_and_late_join_use_the_same_timeline(self):
         start = timezone.now()
         WatchRoom.objects.create(pk=1, media_revision=1, revision=1, updated_at=start)

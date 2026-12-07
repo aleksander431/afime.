@@ -131,7 +131,7 @@ class PlayerTests(TestCase):
         self.assertNotContains(files, "readme.txt")
         watch = self.client.get(reverse("player-watch", args=[4]))
         self.assertContains(watch, "Выбрать другой файл")
-        self.assertNotContains(watch, "playback-progress")
+        self.assertContains(watch, reverse("player-magnet-progress"))
         stream = reverse("player-stream", args=[watch.context["token"]])
         self.assertEqual(Client().get(stream).status_code, 404)
         response = self.client.get(stream, HTTP_RANGE="bytes=5-8")
@@ -146,6 +146,44 @@ class PlayerTests(TestCase):
         result = self.client.post(reverse("player-magnet"), {"magnet": MAGNET}, follow=True)
         self.assertEqual(result.redirect_chain, [(reverse("player-files"), 302), (reverse("player-watch", args=[1]), 302)])
         self.assertContains(result, "<video controls playsinline")
+
+    def test_manual_magnet_saves_the_last_file_and_position_for_the_account(self):
+        owner = get_user_model().objects.create_user(username="magnet-owner")
+        self.client.force_login(owner)
+        self.upstream.side_effect = [
+            json_response({"hash": INFO_HASH}), json_response({"file_stats": FILES}),
+            json_response({"hash": INFO_HASH}), json_response({"file_stats": FILES}),
+        ]
+        magnet_url = reverse("player-magnet")
+        progress_url = reverse("player-magnet-progress")
+        first = reverse("player-watch", args=[1])
+        second = reverse("player-watch", args=[4])
+        self.client.post(magnet_url, {"magnet": MAGNET})
+        self.client.get(reverse("player-files"))
+        watch = self.client.get(first)
+        self.assertContains(watch, f'href="{second}">Следующая серия</a>')
+        payload = {
+            "token": watch.context["magnet_progress_token"], "position": 75, "duration": 1200, "sequence": 1,
+        }
+        self.assertEqual(self.client.post(progress_url, payload).status_code, 204)
+        friend = Client()
+        friend.force_login(get_user_model().objects.create_user(username="magnet-friend"))
+        self.assertNotContains(friend.get(magnet_url), INFO_HASH)
+        self.assertEqual(friend.post(progress_url, payload).status_code, 404)
+
+        returning = Client()
+        returning.force_login(owner)
+        saved = returning.get(magnet_url)
+        canonical = f"magnet:?xt=urn:btih:{INFO_HASH}"
+        self.assertContains(saved, f'value="{canonical}"')
+        self.assertContains(saved, "01.mp4 · 1:15")
+        resumed = returning.post(magnet_url, {"magnet": canonical}, follow=True)
+        self.assertEqual(resumed.request["PATH_INFO"], first)
+        self.assertEqual(resumed.context["resume_at"], 75)
+        self.assertEqual(returning.get(second).context["resume_at"], 0)
+        self.assertEqual(self.client.post(progress_url, {**payload, "position": 110, "sequence": 2}).status_code, 204)
+        self.assertContains(returning.get(magnet_url), "02.mp4")
+        self.assertNotContains(returning.get(magnet_url), "1:50")
 
     @override_settings(KNABEN_SEARCH_URL="https://knaben.test/v2/search")
     def test_catalog_search_checks_every_distinct_title_and_preserves_viewing_context(self):

@@ -187,7 +187,7 @@
     playSource(position, resume, true);
     const track = audioTracks.find(item => String(item.id) === audioSelect.value);
     const form = document.querySelector("#playback-progress");
-    if (!form || track?.dubs?.length !== 1) return;
+    if (!form?.dataset.dubUrl || track?.dubs?.length !== 1) return;
     const data = new URLSearchParams(new FormData(form));
     data.set("dub", track.dubs[0]);
     fetch(form.dataset.dubUrl, { method: "POST", body: data, keepalive: true }).catch(() => {});

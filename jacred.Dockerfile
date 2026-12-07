@@ -1,10 +1,11 @@
-# The source revision matches the runtime image. Rebuild only the server binary.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
-
-ARG TARGETARCH
+# Keep the server and the tracker schedule on the same JacRed revision.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS jacred-source
 RUN apk add --no-cache bash git
 WORKDIR /src
 ADD --keep-git-dir=true https://github.com/jacred-fdb/jacred.git#59b87a286dc433792b0c9cd9ed64cd79e94f0c5e /src
+
+FROM jacred-source AS build
+ARG TARGETARCH
 COPY scripts/jacred-rutracker-1391.patch /tmp/jacred-rutracker-1391.patch
 RUN git apply /tmp/jacred-rutracker-1391.patch
 RUN set -eu; \
@@ -23,6 +24,26 @@ RUN set -eu; \
         -p:PublishTrimmed=false \
         -p:PublishSingleFile=true \
         -p:DebugType=None
+
+FROM alpine:3.23.3 AS refresh
+RUN apk add --no-cache bash curl jq flock
+COPY --from=jacred-source /src/Data/crontab /opt/jacred/Data/upstream.crontab
+COPY --from=jacred-source --chmod=755 /src/Data/run-job.sh /opt/jacred/Data/run-job.sh
+COPY --from=jacred-source /src/LICENSE /opt/jacred/LICENSE
+COPY --chmod=755 scripts/jacred-cron-job.sh /opt/afime/jacred-cron-job
+# RuTracker already has its own schedule. Enable Knaben and add Baibako,
+# which has a parser but no scheduled job in the upstream crontab.
+RUN sed -i 's/\r$//' /opt/afime/jacred-cron-job \
+    && sed -nE \
+      -e 's@^# ([0-9].*run-job\.sh knaben-)@\1@' \
+      -e '/run-job\.sh (rutracker-|cloudflare-|maintenance-check |parseall-resume )/d' \
+      -e 's@/opt/jacred/Data/run-job\.sh@/opt/afime/jacred-cron-job@' \
+      -e 's@http://127\.0\.0\.1:9117@@g' \
+      -e '/^[0-9*].*\/opt\/afime\/jacred-cron-job /p' \
+      /opt/jacred/Data/upstream.crontab > /etc/crontabs/root \
+    && printf '%s\n' '5 7 * * * /opt/afime/jacred-cron-job baibako-parse /cron/baibako/parse 900' >> /etc/crontabs/root \
+    && chmod 600 /etc/crontabs/root
+CMD ["crond", "-f", "-l", "8", "-L", "/dev/stdout", "-c", "/etc/crontabs"]
 
 FROM ghcr.io/jacred-fdb/jacred@sha256:459de2c56b1d258387acd46b2c0c19ed0b8156bcf38c304e8d074c6f5007dede
 COPY --from=build --chown=1000:1000 --chmod=550 /dist/JacRed /app/JacRed

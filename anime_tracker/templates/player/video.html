@@ -74,6 +74,6 @@
 {% if viewing %}
   <p class="player-footer">
     {% if releases %}<a href="#watch-releases">Выбрать раздачу</a>{% endif %}
-    <a href="{% url 'anime-watch' viewing.id %}{% if viewing.episode %}?episode={{ viewing.episode }}{% endif %}">Обновить раздачи</a>
+    <a href="{% url 'anime-watch' viewing.id %}?refresh=1{% if viewing.episode %}&amp;episode={{ viewing.episode }}{% endif %}">Обновить раздачи</a>
   </p>
 {% endif %}

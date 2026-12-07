@@ -44,9 +44,14 @@ VIDEO_TYPES = {
 }
 
 
-def get_json(request, message, timeout=20):
+def get_json(request, message, timeout=20, *, max_bytes=None):
     try:
         with opener.open(request, timeout=timeout) as response:
+            if max_bytes is not None:
+                body = response.read(max_bytes + 1)
+                if len(body) > max_bytes:
+                    raise MediaServiceError(message)
+                return json.loads(body)
             return json.load(response)
     except HTTPError as error:
         error.close()
@@ -113,6 +118,41 @@ def search_releases(query):
         })
         if len(releases) == 50:
             break
+    return releases
+
+
+def search_jacred_index(scope):
+    bases = tuple(dict.fromkeys(release_search.base_title(title, scope.season) or title for title in scope.queries))
+    russian = tuple(title for title in bases if release_search.CYRILLIC.search(title))
+    queries = tuple(dict.fromkeys((*russian, *bases)))[:2]
+    params = urlencode(dict(zip(("search", "altname"), queries)))
+    headers = {"Accept": "application/json"}
+    if settings.JACRED_API_KEY:
+        headers["X-Api-Key"] = settings.JACRED_API_KEY
+    request = Request(f"{settings.JACRED_URL}/api/v1.0/torrents?{params}", headers=headers)
+    message = "Прямой поиск в индексе JacRed не удался."
+    try:
+        hits = get_json(request, message, timeout=7, max_bytes=MAX_SEARCH_BYTES)
+    except MediaServiceError as error:
+        cause = error.__cause__
+        if isinstance(cause, HTTPError) and cause.code == 404:
+            return None
+        raise
+    if not isinstance(hits, list):
+        raise MediaServiceError(message)
+
+    releases = []
+    for hit in hits:
+        if not isinstance(hit, dict) or not magnet_info_hash(hit.get("magnet")):
+            continue
+        title, tracker, seeders = hit.get("title"), hit.get("tracker"), hit.get("sid")
+        if not isinstance(title, str) or not title or not isinstance(tracker, str) or not tracker:
+            continue
+        releases.append({
+            "link": hit["magnet"], "title": title, "indexer": tracker,
+            "seeders": seeders if type(seeders) is int and seeders >= 0 else None,
+            "rutracker_topic": rutracker_details.topic_id(hit.get("url")),
+        })
     return releases
 
 
@@ -225,7 +265,7 @@ def merge_releases(batches, rank=preferred_source):
     return sorted(unique.values(), key=rank)[:50]
 
 
-def catalog_batches(scope):
+def catalog_batches(scope, *, refresh=False):
     searchers = []
     if settings.JACRED_URL:
         searchers.append(search_releases)
@@ -238,21 +278,24 @@ def catalog_batches(scope):
         scope.queries, settings.JACRED_URL, settings.JACRED_API_KEY, settings.KNABEN_SEARCH_URL,
     ])
     key = "catalog-release-batches:" + sha256(fingerprint.encode()).hexdigest()
-    cached = cache.get(key)
+    cached = None if refresh else cache.get(key)
     if cached is not None:
         return cached
 
     pool = ThreadPoolExecutor(max_workers=8)
     try:
-        futures = [
+        futures = [pool.submit(search_jacred_index, scope)] if settings.JACRED_URL and scope.queries else []
+        futures.extend(
             pool.submit(search, title) for title in scope.queries for search in searchers
-        ]
+        )
         done, pending = wait(futures, timeout=9)
         batches, errors = [], []
         for future in futures:
             if future in done:
                 try:
-                    batches.append(future.result())
+                    batch = future.result()
+                    if batch is not None:
+                        batches.append(batch)
                 except MediaServiceError as error:
                     errors.append(str(error))
     finally:
@@ -266,9 +309,9 @@ def catalog_batches(scope):
     return result
 
 
-def find_catalog_releases(titles, *, episode=None, preferred_dub=None):
+def find_catalog_releases(titles, *, episode=None, preferred_dub=None, refresh=False):
     scope = release_search.CatalogSearch.from_titles(" ".join(title.split()) for title in titles if title.strip())
-    batches, partial = catalog_batches(scope)
+    batches, partial = catalog_batches(scope, refresh=refresh)
     candidates = []
     for batch in batches:
         matching = []

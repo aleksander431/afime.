@@ -196,6 +196,7 @@ def catalog_search(request, anime_id):
     try:
         releases, partial = media_services.find_catalog_releases(
             (anime.title, *anime.other_titles), episode=episode, preferred_dub=studio,
+            refresh=request.GET.get("refresh") == "1",
         )
     except MediaServiceError as error:
         return page(request, viewing=viewing, error=str(error))

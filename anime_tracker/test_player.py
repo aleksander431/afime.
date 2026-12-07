@@ -163,6 +163,8 @@ class PlayerTests(TestCase):
             url = urlsplit(request.full_url)
             if url.hostname == "torrserver.test":
                 return json_response({"hash": INFO_HASH, "file_stats": FILES})
+            if url.path == "/api/v1.0/torrents":
+                return json_response([])
             query = parse_qs(url.query)["q"][0]
             found_queries.add((url.hostname, query))
             if url.hostname == "knaben.test":
@@ -207,6 +209,8 @@ class PlayerTests(TestCase):
 
         def upstream(request, *, timeout):
             url = urlsplit(request.full_url)
+            if url.path == "/api/v1.0/torrents":
+                return json_response([])
             query = parse_qs(url.query)["q"][0]
             if url.hostname == "knaben.test":
                 return json_response({"hits": [{
@@ -236,6 +240,51 @@ class PlayerTests(TestCase):
             "RuTracker.org", "rutor", "aniliberty", "rutracker",
         ])
         self.assertEqual(results[-1]["season_match"], "other")
+
+    def test_refresh_uses_new_releases_from_jacred_index_even_when_torznab_omits_them(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.client.force_login(get_user_model().objects.create_user(username="index-player"))
+        anime = Anime.objects.create(
+            shikimori_id=61000, russian="Монолог фармацевта 3", name="Kusuriya no Hitorigoto 3rd Season",
+            synonyms=["Записки аптекаря 3"], synced_at=timezone.now(),
+        )
+        indexed = []
+
+        def upstream(request, *, timeout):
+            url = urlsplit(request.full_url)
+            if url.path == "/api/v1.0/torrents":
+                self.assertEqual(parse_qs(url.query), {
+                    "search": ["Монолог фармацевта"], "altname": ["Записки аптекаря"],
+                })
+                self.assertEqual(request.get_header("X-api-key"), "fixture-key")
+                return json_response(indexed)
+            self.assertEqual(url.path, "/torznab/api")
+            return torznab_response(ITEM.replace(
+                "Тестовый сборник", "Монолог фармацевта [03x01-07 из 24] [1080p]",
+            ).replace("Fixture", "rutor"))
+
+        self.upstream.side_effect = upstream
+        url = reverse("anime-watch", args=[anime.pk])
+        old = self.client.get(url, {"episode": 7})
+        self.assertContains(old, "rutor")
+        self.assertNotContains(old, "rutracker")
+        indexed.append({
+            "title": "Записки аптекаря (ТВ-3, часть 1) / Монолог фармацевта 3 [1-10 из 12] [1080p]",
+            "tracker": "rutracker", "magnet": MAGNET, "sid": 12,
+            "url": "https://rutracker.org/forum/viewtopic.php?t=6723300",
+        })
+        cached = self.client.get(url, {"episode": 7})
+        self.assertNotContains(cached, "rutracker")
+
+        refreshed = self.client.get(url, {"episode": 7, "refresh": "1"})
+        self.assertContains(refreshed, "Серия 7")
+        self.assertContains(refreshed, "1-10 из 12")
+        release, = refreshed.context["releases"].values()
+        self.assertEqual(release["indexer"], "rutracker")
+        self.assertEqual(release["rutracker_topic"], "6723300")
+        self.assertEqual(release["season_match"], "matched")
+        self.assertNotIn("episode_match", release)
 
     def test_plain_numbers_are_kept_when_they_are_part_of_the_anime_title(self):
         from .release_search import CatalogSearch

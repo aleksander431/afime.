@@ -81,6 +81,19 @@ services:
       - jacred_config:/app/config
       - jacred_data:/app/Data
 
+  jacred-refresh:
+    build:
+      context: .
+      dockerfile: jacred.Dockerfile
+      target: refresh
+    restart: unless-stopped
+    init: true
+    environment:
+      JACRED_API_KEY: ${JACRED_API_KEY:-}
+    depends_on:
+      jacred:
+        condition: service_healthy
+
   flaresolverr:
     image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
     profiles: [rutracker]
@@ -96,11 +109,14 @@ services:
     command: ["python", "/opt/afime/rutracker_refresh.py"]
     environment:
       RUTRACKER_REFRESH_INTERVAL_SECONDS: ${RUTRACKER_REFRESH_INTERVAL_SECONDS:-3600}
+      RUTRACKER_ARCHIVE_REFRESH_INTERVAL_SECONDS: ${RUTRACKER_ARCHIVE_REFRESH_INTERVAL_SECONDS:-86400}
     volumes:
       - ./scripts/rutracker_refresh.py:/opt/afime/rutracker_refresh.py:ro
     depends_on:
-      - jacred
-      - flaresolverr
+      jacred:
+        condition: service_healthy
+      flaresolverr:
+        condition: service_started
 
   torrserver:
     build:

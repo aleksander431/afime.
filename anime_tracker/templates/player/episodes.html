@@ -1,5 +1,5 @@
 <nav class="watch-episodes" aria-label="Выбор серии">
-  <h2>Серии</h2>
+  {% if not compact %}<h2>Серии</h2>{% endif %}
   {% if progress_token %}
     <form method="post" action="{% url 'player-episode' %}">
       {% csrf_token %}

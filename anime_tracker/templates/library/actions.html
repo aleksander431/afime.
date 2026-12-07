@@ -13,13 +13,26 @@
           {% endfor %}
         </div>
       </fieldset>
-      <div class="personal-status-footer">
-        {% if list_status %}<a class="personal-remove" href="{% url 'list-remove' anime.pk %}">Убрать из списка</a>{% endif %}
-        {% if list_status == "rewatching" %}<a class="personal-remove" href="{% url 'episode-restart' anime.pk %}">Начать пересмотр с первой серии</a>{% endif %}
-      </div>
+      {% if list_status %}
+        <div>
+          <a class="personal-remove" href="{% url 'list-remove' anime.pk %}">Убрать из списка</a>
+          {% if list_status == "rewatching" %}<a class="personal-remove" href="{% url 'episode-restart' anime.pk %}">Начать пересмотр с первой серии</a>{% endif %}
+        </div>
+      {% endif %}
     </form>
 
-    <form action="{% url 'anime-personal' anime.pk %}" method="post" data-inline-form>
+    <form class="personal-bookmark" action="{% url 'anime-personal' anime.pk %}" method="post" data-inline-form>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="bookmark">
+      <input type="hidden" name="bookmarked" value="{{ bookmarked|yesno:'0,1' }}">
+      {{ bookmarked_form.bookmarked.errors }}
+      <button id="personal-bookmark" type="submit" aria-label="Закладка" aria-pressed="{{ bookmarked|yesno:'true,false' }}"
+              title="{% if bookmarked %}Снять закладку{% else %}Добавить закладку{% endif %}">
+        <span class="bookmark-mark" aria-hidden="true"></span>
+      </button>
+    </form>
+
+    <form class="personal-rating" action="{% url 'anime-personal' anime.pk %}" method="post" data-inline-form>
       {% csrf_token %}
       <input type="hidden" name="action" value="rating">
       <fieldset>
@@ -45,16 +58,6 @@
       </fieldset>
     </form>
 
-    <form class="personal-bookmark" action="{% url 'anime-personal' anime.pk %}" method="post" data-inline-form>
-      {% csrf_token %}
-      <input type="hidden" name="action" value="bookmark">
-      <input type="hidden" name="bookmarked" value="{{ bookmarked|yesno:'0,1' }}">
-      {{ bookmarked_form.bookmarked.errors }}
-      <button id="personal-bookmark" type="submit" aria-label="Закладка" aria-pressed="{{ bookmarked|yesno:'true,false' }}"
-              title="{% if bookmarked %}Снять закладку{% else %}Добавить закладку{% endif %}">
-        <span class="bookmark-mark" aria-hidden="true"></span>
-      </button>
-    </form>
     {% if following_sequels or list_status == "completed" %}
       <div class="personal-sequels">
         <form method="post" action="{% url 'sequel-subscription' anime.pk %}" data-inline-form>

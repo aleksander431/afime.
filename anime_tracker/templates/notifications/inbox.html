@@ -1,10 +1,13 @@
 {% extends "catalog/base.html" %}
+{% load static %}
 {% block title %}Уведомления · Anime Tracker{% endblock %}
 {% block content %}
   <h1>Уведомления</h1>
+  <div data-list-actions>
   {% if unread_notice_count %}
-    <form method="post" action="{% url 'notifications-read-all' %}">
+    <form method="post" action="{% url 'notifications-read-all' %}" data-list-action="read-all">
       {% csrf_token %}
+      <input type="hidden" name="page" value="{{ notice_page.number }}">
       <button type="submit">Отметить все прочитанными</button>
     </form>
   {% endif %}
@@ -19,8 +22,9 @@
           <p>{{ notice.message }}</p>
           <p><time datetime="{{ notice.created_at|date:'c' }}">{{ notice.created_at|date:"d.m.Y H:i T" }}</time></p>
           {% if not notice.read_at %}
-            <form method="post" action="{% url 'notification-read' notice.pk %}">
+            <form method="post" action="{% url 'notification-read' notice.pk %}" data-list-action="read">
               {% csrf_token %}
+              <input type="hidden" name="page" value="{{ notice_page.number }}">
               <button type="submit" class="notice-link">Отметить прочитанным</button>
             </form>
           {% endif %}
@@ -37,4 +41,7 @@
   {% else %}
     <p>Уведомлений пока нет. Здесь появятся новые серии и события по подпискам на продолжения.</p>
   {% endif %}
+  {% include "catalog/list_feedback.html" %}
+  </div>
+  <script src="{% static 'list-actions.js' %}" defer></script>
 {% endblock %}

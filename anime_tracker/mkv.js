@@ -21,8 +21,6 @@
   let source;
   let attempt = 0;
   let waitTimer;
-  const fragmentWait = 38000;
-
   const loadPolicy = (firstByte, total) => ({
     default: {
       maxTimeToFirstByteMs: firstByte,
@@ -31,6 +29,10 @@
       errorRetry: { maxNumRetry: 1, retryDelayMs: 750, maxRetryDelayMs: 750 },
     },
   });
+  const timing = {
+    mkv: { start: 42000, wait: 38000, manifest: loadPolicy(37000, 40000), fragment: loadPolicy(32000, 36000) },
+    mka: { start: 160000, wait: 72000, manifest: loadPolicy(87000, 90000), fragment: loadPolicy(67000, 70000) },
+  };
 
   function languageName(language) {
     if (!language || language === "und") return "";
@@ -82,7 +84,7 @@
     if (!source) return { position: Number(video.dataset.resumeAt), resume: false };
     if (source.failed) return { position: source.position, resume: source.resume };
     return {
-      position: source.ready || video.seeking ? video.currentTime : source.position,
+      position: source.seekPosition ?? (source.ready ? video.currentTime : source.position),
       resume: !video.paused || (!source.ready && source.resume),
     };
   }
@@ -109,7 +111,9 @@
     Object.assign(current, { failed: true, position, resume });
     stopWaiting();
     hls?.stopLoad();
-    showFailure("Видео не загрузилось. Повторите загрузку или выберите другой файл.");
+    showFailure(current.external
+      ? "Не удалось загрузить внешнюю озвучку. Повторите загрузку или выберите другую звуковую дорожку."
+      : "Видео не загрузилось. Повторите загрузку или выберите другой файл.");
     directButton.hidden = !current.useHls;
   }
 
@@ -124,14 +128,17 @@
     }
     video.removeAttribute("src");
     video.load();
-    const current = { position, resume, useHls, retried, ready: false, failed: false };
+    const external = useHls && audioSelect.value.startsWith("mka-");
+    const limits = external ? timing.mka : timing.mkv;
+    const current = { position, resume, useHls, external, limits, retried, ready: false, failed: false };
     source = current;
     usingNative = useHls && !window.Hls?.isSupported();
     subtitleSelect.parentElement.hidden = true;
     retryButton.hidden = true;
     directButton.hidden = true;
     if (previousSource) previousSource.hidden = true;
-    waitForVideo(retried ? "Поток прервался. Повторяем загрузку…" : "Подготовка видео…", 42000);
+    const starting = external ? "Подготавливаем видео и внешнюю озвучку…" : "Подготовка видео…";
+    waitForVideo(retried ? "Поток прервался. Повторяем загрузку…" : starting, limits.start);
 
     video.onloadedmetadata = () => {
       if ((!useHls || usingNative) && position > 0) {
@@ -151,8 +158,8 @@
         startPosition: position,
         maxMaxBufferLength: 30,
         backBufferLength: 60,
-        manifestLoadPolicy: loadPolicy(37000, 40000),
-        fragLoadPolicy: loadPolicy(32000, 36000),
+        manifestLoadPolicy: limits.manifest,
+        fragLoadPolicy: limits.fragment,
       });
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_, data) => showSubtitles(data.subtitleTracks));
       hls.on(Hls.Events.ERROR, (_, data) => {
@@ -166,8 +173,9 @@
   }
 
   function videoReady() {
-    if (!source || source.failed || video.seeking || video.readyState < 2) return;
+    if (!source || source.failed || video.seeking || (video.readyState < 3 && !video.ended)) return;
     source.ready = true;
+    source.seekPosition = undefined;
     source.recoveredAt ??= video.currentTime;
     delete video.dataset.reloading;
     stopWaiting();
@@ -200,9 +208,10 @@
   for (const event of ["playing", "canplay", "seeked"]) video.addEventListener(event, videoReady);
   video.addEventListener("seeking", () => {
     if (!source?.ready || source.failed) return;
+    source.seekPosition = video.currentTime;
     source.recoveredAt = undefined;
     stopWaiting();
-    waitForVideo("Загружаем выбранный момент…", fragmentWait);
+    waitForVideo("Загружаем выбранный момент…", source.limits.wait);
   });
   video.addEventListener("timeupdate", () => {
     if (!source?.retried || !source.ready || source.failed || video.seeking || video.paused) return;
@@ -210,7 +219,7 @@
   });
   for (const event of ["waiting", "stalled"]) {
     video.addEventListener(event, () => {
-      if (!video.paused || video.seeking) waitForVideo("Ждём данные от TorrServer…", fragmentWait);
+      if (source && (!video.paused || video.seeking)) waitForVideo("Ждём данные от TorrServer…", source.limits.wait);
     });
   }
   video.addEventListener("pause", () => {

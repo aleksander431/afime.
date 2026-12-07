@@ -1,0 +1,3 @@
+<a href="{% url 'sequels' %}"{% if current == "sequels" %} aria-current="page"{% endif %}>Продолжения</a>
+<a href="{% url 'player-magnet' %}"{% if current == "player-magnet" or magnet_mode %} aria-current="page"{% endif %}>Плеер</a>
+<a href="{% url 'watch-room' %}"{% if current == "watch-room" %} aria-current="page"{% endif %}>Смотрим вместе</a>

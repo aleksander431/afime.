@@ -81,6 +81,8 @@ proxy_set_header X-Forwarded-Proto $scheme;
 
 После изменения конфига Nginx выполни `sudo nginx -t && sudo systemctl reload nginx`. Чтобы применить изменения `.env`, запусти обновление или пересоздай сервис `web` с текущим Compose-файлом. Затем открой страницу входа заново по HTTPS и войди в аккаунт. Ошибка `400` с `Invalid HTTP_HOST header` указывает на `DJANGO_ALLOWED_HOSTS`. При `403 CSRF` с `Origin checking failed` проверь оба заголовка и `DJANGO_TRUST_PROXY_HTTPS`.
 
+При прямом воспроизведении afime отправляет `X-Accel-Buffering: no`, чтобы Nginx сразу передавал части видео браузеру. Если конфиг задаёт `proxy_ignore_headers`, проверь, что для afime он не игнорирует `X-Accel-Buffering`. После обновления проверь два одновременных просмотра и перемотку на используемой раздаче. [Буферизация ответов в Nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering)
+
 ## Обновление через GitHub Releases
 
 На Ubuntu один раз установи GitHub CLI и войди в аккаунт, у которого есть доступ к приватному репозиторию. Команда входа покажет код для подтверждения в браузере. [Установка GitHub CLI](https://cli.github.com/manual/installation)

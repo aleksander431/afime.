@@ -136,7 +136,7 @@ class SequelTests(TestCase):
         self.client.post(self.change, {"follow": "1"})
         self.client.post(self.change, {"follow": "1"})
         page = self.client.get(self.page)
-        self.assertContains(page, f'<form class="sequel-unsubscribe" method="post" action="{self.change}">')
+        self.assertContains(page, f'<form class="sequel-unsubscribe" method="post" action="{self.change}" data-list-action="unsubscribe">')
         self.assertContains(page, 'name="follow" value="0" aria-label="Отписаться от продолжений «Первый сезон»"')
         self.assertContains(page, '<span aria-hidden="true">×</span>')
         other = Client()
@@ -150,6 +150,26 @@ class SequelTests(TestCase):
         self.assertFalse(SequelSubscription.objects.exists())
         self.assertIn("Проверено подписанных тайтлов: 0", self.worker(1, related()))
         self.api.assert_called_once()
+
+    def test_inline_unsubscribe_can_restore_progress_and_order_once(self):
+        subscription = SequelSubscription.objects.create(
+            user=self.owner, anime=self.anime, created_at=NOW - STEP, baseline_ready=True,
+        )
+        SequelProgress.objects.create(subscription=subscription, sequel_id=102, stage=SequelStage.AIRING)
+        headers = {"X-Afime-Fragment": "list-action"}
+        self.assertEqual(self.client.post(self.change, {"follow": "0"}, headers=headers).status_code, 204)
+        self.assertFalse(SequelSubscription.objects.exists())
+
+        other = Client()
+        other.force_login(self.other)
+        self.assertEqual(other.post(self.change, {"follow": "undo"}, headers=headers).status_code, 400)
+        self.assertEqual(self.client.post(self.change, {"follow": "undo"}, headers=headers).status_code, 204)
+        restored = SequelSubscription.objects.get(user=self.owner)
+        self.assertEqual(restored.created_at, NOW - STEP)
+        self.assertTrue(restored.baseline_ready)
+        self.assertEqual(restored.stages.get().stage, SequelStage.AIRING)
+        self.assertEqual(self.client.post(self.change, {"follow": "undo"}, headers=headers).status_code, 400)
+        self.api.assert_not_called()
 
     def test_scroll_load_returns_only_the_next_batch_of_own_subscriptions(self):
         titles = [
@@ -178,6 +198,14 @@ class SequelTests(TestCase):
         self.assertNotContains(last, "data-catalog-next")
         self.assertNotContains(last, "<h1>")
         self.assertContains(client.get(next_url), "<h1>Продолжения</h1>")
+
+        self.assertEqual(client.post(
+            reverse("sequel-subscription", args=[224]), {"follow": "0", "back": "sequels"},
+            headers={"X-CSRFToken": client.cookies["csrftoken"].value, "X-Afime-Fragment": "list-action"},
+        ).status_code, 204)
+        batch = client.get(next_url, headers={"X-Afime-Fragment": "sequels", "X-Afime-List-Offset": "23"})
+        self.assertContains(batch, 'class="sequel-card"', count=1)
+        self.assertContains(batch, 'data-anime-id="200"')
 
         self.assertRedirects(
             client.post(

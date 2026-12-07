@@ -1,4 +1,4 @@
-<ul class="anime-grid" data-catalog-items>
+<ul class="anime-grid" data-catalog-items data-list-start="{{ list_start }}">
   {% for subscription in sequel_page %}
     {% with anime=subscription.anime %}
       <li class="sequel-card" data-anime-id="{{ anime.pk }}">
@@ -15,7 +15,7 @@
             <p>Жду продолжения</p>
           {% endif %}
         </div>
-        <form class="sequel-unsubscribe" method="post" action="{% url 'sequel-subscription' anime.pk %}">
+        <form class="sequel-unsubscribe" method="post" action="{% url 'sequel-subscription' anime.pk %}" data-list-action="unsubscribe">
           {% csrf_token %}
           <input type="hidden" name="back" value="sequels">
           <button class="card-dismiss" type="submit" name="follow" value="0" aria-label="Отписаться от продолжений «{{ anime.title }}»" title="Отписаться">

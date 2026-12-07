@@ -2,6 +2,13 @@
 {% load static %}
 {% block content %}
   {% if user.is_authenticated %}
+    {% if recent %}
+      <div class="home-resume" data-resume-panel>
+        {% include "accounts/resume_shelf.html" %}
+        <p class="catalog-load-status" data-resume-status role="status"></p>
+      </div>
+      <script src="{% static 'resume-strip.js' %}" defer></script>
+    {% endif %}
     <div class="home-lead">
       <section class="home-feature{% if not featured %} home-feature-empty{% endif %}" aria-labelledby="home-title">
         {% if featured %}
@@ -42,14 +49,6 @@
         {% endif %}
       </section>
     </div>
-
-    {% if recent %}
-      <div data-resume-panel>
-        {% include "accounts/resume_shelf.html" %}
-        <p class="catalog-load-status" data-resume-status role="status"></p>
-      </div>
-      <script src="{% static 'resume-strip.js' %}" defer></script>
-    {% endif %}
 
     {% if airing %}
       <section class="home-section" aria-labelledby="airing-title">

@@ -1,0 +1,15 @@
+{% if error %}
+  <p role="alert">{{ error }}</p>
+{% elif pending %}
+  <p data-room-pending>Получаем список файлов…</p>
+{% elif files %}
+  <form method="post" action="{% url 'watch-room-select' %}">
+    {% csrf_token %}
+    <input type="hidden" name="candidate" value="{{ candidate_id }}">
+    <label for="room-file">Видеофайл для общего просмотра</label>
+    <select id="room-file" name="file" required>
+      {% for index, file in files.items %}<option value="{{ index }}">{{ file.path }}</option>{% endfor %}
+    </select>
+    <button type="submit">Открыть для всех</button>
+  </form>
+{% endif %}

@@ -44,27 +44,26 @@
   {% if partial %}<p class="catalog-notice" role="status">Часть запросов не удалась. Результаты могут быть неполными.</p>{% endif %}
 
   {% if viewing or token or files or searched or pending or return_to_previous %}
-    <div class="watch-layout">
+    <div class="watch-layout {% if token %}watch-layout-playing{% else %}watch-layout-setup{% endif %}">
       <div class="watch-screen">
         {% if token %}
           {% include "player/video.html" %}
         {% else %}
-          <div class="watch-idle">
-            {% if anime.poster_url %}<img class="cover-backdrop" src="{{ anime.poster_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
-            {% if pending %}
-              <p role="status">TorrServer загружает список файлов.</p>
+          {% if episode_strip %}
+            <details class="watch-episode-menu">
+              <summary>Выбрать серию</summary>
+              {% include "player/episodes.html" with compact=True %}
+            </details>
+          {% endif %}
+          {% if pending %}
+            <div class="catalog-notice" role="status">
+              <p>TorrServer загружает список файлов.</p>
               <a href="{% url 'player-files' %}">Обновить список</a>
               <script>setTimeout(() => location.reload(), 2000);</script>
-            {% elif files %}
-              <p>Выбери видеофайл</p>
-              {% if title %}<small>{{ title }}</small>{% endif %}
-            {% elif releases %}
-              <p>Выбери озвучку или раздачу</p>
-            {% elif searched and not error %}
-              <p>Пока не найдено.</p>
-            {% endif %}
-          </div>
-          {% if episode_strip %}{% include "player/episodes.html" %}{% endif %}
+            </div>
+          {% elif searched and not releases and not files and not error %}
+            <div class="catalog-notice" role="status">Подходящих раздач не найдено.</div>
+          {% endif %}
         {% endif %}
         {% if return_to_previous and not return_to_file %}
           <form id="player-previous-source" action="{% url 'player-restore-source' %}" method="post"{% if token %} hidden{% endif %}>
@@ -83,6 +82,7 @@
         {% if files and not token %}
           <section class="watch-sources">
             <h2>Файлы раздачи</h2>
+            {% if title %}<p class="watch-file">{{ title }}</p>{% endif %}
             {% include "player/file_options.html" %}
           </section>
         {% endif %}

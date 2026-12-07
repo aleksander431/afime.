@@ -9,7 +9,10 @@
   const status = sources.querySelector("[data-details-status]");
   let unavailable = false;
 
-  function filter(studio) {
+  let preferredFilter = selection.value;
+
+  function filter(preferred) {
+    const studio = preferred && releases.some(release => release.dataset.releaseDubs.split(" ").includes(preferred)) ? preferred : "";
     selection.value = studio;
     choices.querySelectorAll("[data-dub]").forEach(button => {
       button.setAttribute("aria-pressed", String(button.dataset.dub === studio));
@@ -36,10 +39,13 @@
     }
   }
 
-  filter("");
+  filter(preferredFilter);
   choices.addEventListener("click", event => {
     const button = event.target.closest("[data-dub]");
-    if (button) filter(button.dataset.dub);
+    if (button) {
+      preferredFilter = button.dataset.dub;
+      filter(preferredFilter);
+    }
   });
 
   const pending = () => releases.filter(release => release.hasAttribute("data-details-pending"));
@@ -63,7 +69,7 @@
           if (answer) showStudios(release, answer.studios);
           if (!answer?.available) unavailable = true;
         }
-        filter(selection.value);
+        filter(preferredFilter);
       } catch {
         unavailable = true;
       } finally {

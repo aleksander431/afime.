@@ -1,7 +1,7 @@
 diff --git a/server/gstreamer/pipeline_gst.go b/server/gstreamer/pipeline_gst.go
 --- a/server/gstreamer/pipeline_gst.go
 +++ b/server/gstreamer/pipeline_gst.go
-@@ -726,15 +726,22 @@ func (r *gstRunner) Seek(seconds float64) bool {
+@@ -726,7 +726,8 @@
  	r.discardReadySegment()
  	r.resetSubtitleProgress(seconds)
  	wasFrozen := r.IsFrozen()
@@ -11,7 +11,7 @@ diff --git a/server/gstreamer/pipeline_gst.go b/server/gstreamer/pipeline_gst.go
  	accurate := r.task.Cue != nil
  	gstTaskDebugf(r.task, "seek requested=%.3fs reuse=%t accurate=%t", seconds, reuse, accurate)
  
- 	var actualSeconds float64
+@@ -734,7 +735,13 @@
  	var err error
  	if reuse {
  		actualSeconds, err = r.reusePipeline(seconds, accurate, pipelineStateTimeout)
@@ -26,10 +26,53 @@ diff --git a/server/gstreamer/pipeline_gst.go b/server/gstreamer/pipeline_gst.go
  		r.reader.SeekReset(seconds)
  		actualSeconds, err = r.startPipeline(seconds)
  	}
+@@ -1418,7 +1425,8 @@
+ 			cleanup()
+ 			return 0, fmt.Errorf("gstreamer seek failed: %w", err)
+ 		}
+-		asyncDone, err := gstRuntime.waitForSeekDone(bus, pipelineStateTimeout)
++		seekTimeout := r.pipelineStateWait()
++		asyncDone, err := gstRuntime.waitForSeekDone(bus, seekTimeout)
+ 		if err != nil {
+ 			cleanup()
+ 			return 0, fmt.Errorf("gstreamer seek did not finish: %w", err)
+@@ -1427,7 +1435,7 @@
+ 			gstTaskDebugf(r.task, "initial seek ASYNC_DONE not observed at %.3fs; validating pipeline state", seconds)
+ 		}
+ 
+-		waitResult := gstRuntime.elementGetState(pipeline, pipelineStateTimeout)
++		waitResult := gstRuntime.elementGetState(pipeline, seekTimeout)
+ 		switch waitResult {
+ 		case gstStateChangeSuccess, gstStateChangeNoPreroll:
+ 		case gstStateChangeAsync:
+@@ -1476,7 +1484,7 @@
+ 		return fmt.Errorf("gstreamer failed to request state change to %d", state)
+ 	}
+ 
+-	waitResult := gstRuntime.elementGetState(pipeline, pipelineStateTimeout)
++	waitResult := gstRuntime.elementGetState(pipeline, r.pipelineStateWait())
+ 	switch waitResult {
+ 	case gstStateChangeSuccess, gstStateChangeNoPreroll:
+ 		return nil
+@@ -1496,6 +1504,14 @@
+ 	default:
+ 		return fmt.Errorf("unexpected GstStateChangeReturn=%d for state=%d", waitResult, state)
+ 	}
++}
++
++func (r *gstRunner) pipelineStateWait() time.Duration {
++	// Starting or seeking external audio needs both HTTP sources to preroll.
++	if r.task.ExternalAudioTrack != nil {
++		return 15 * time.Second
++	}
++	return pipelineStateTimeout
+ }
+ 
+ func (r *gstRunner) stopPipeline() {
 diff --git a/server/gstreamer/task.go b/server/gstreamer/task.go
 --- a/server/gstreamer/task.go
 +++ b/server/gstreamer/task.go
-@@ -201,6 +201,9 @@ func (t *Task) EnsureInit(ctx context.Context, audio int, startIndex int) error {
+@@ -191,6 +191,9 @@
  	t.mu.Lock()
  	defer t.mu.Unlock()
  
@@ -39,7 +82,7 @@ diff --git a/server/gstreamer/task.go b/server/gstreamer/task.go
  	if startIndex < 0 {
  		startIndex = 0
  	}
-@@ -219,6 +222,9 @@ func (t *Task) WithSegment(ctx context.Context, index int, audio int, consume fun
+@@ -219,6 +222,9 @@
  	t.mu.Lock()
  	defer t.mu.Unlock()
  
@@ -49,7 +92,7 @@ diff --git a/server/gstreamer/task.go b/server/gstreamer/task.go
  	seg, err := t.segmentLocked(ctx, index, audio)
  	if err != nil {
  		return err
-@@ -249,7 +255,8 @@ func (t *Task) segmentLocked(ctx context.Context, index int, audio int) (Segment,
+@@ -249,7 +255,8 @@
  		if index != t.LastSentSegment+1 {
  			conf := t.Config.normalized()
  			seekRequired := true

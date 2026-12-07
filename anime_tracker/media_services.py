@@ -316,13 +316,13 @@ def probe_mkv(info_hash, index):
     return get_json(Request(url), "Не удалось прочитать дорожки MKV.", timeout=35)
 
 
-def open_mkv_hls(identifier, asset, params):
+def open_mkv_hls(identifier, asset, params, *, external_audio=False):
     url = f"{settings.TORRSERVER_URL}/gst/{identifier}/{asset}?{urlencode(params)}"
     timeout = 20
     if asset == "master.m3u8":
-        timeout = 35
+        timeout = 85 if external_audio else 35
     elif asset == "init.mp4" or asset.startswith("seg/"):
-        timeout = 30
+        timeout = 65 if external_audio else 30
     try:
         return opener.open(Request(url), timeout=timeout)
     except HTTPError as error:

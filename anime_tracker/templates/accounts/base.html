@@ -49,12 +49,16 @@
       {% if user.is_authenticated %}
         <nav class="site-nav shell" aria-label="Основная навигация">
           <a href="{% url 'home' %}"{% if current == "home" %} aria-current="page"{% endif %}>Главная</a>
-          <a href="{% url 'catalog' %}"{% if current == "catalog" or current == "anime-detail" %} aria-current="page"{% endif %}>Каталог</a>
-          <a href="{% url 'my-list' %}"{% if current == "my-list" %} aria-current="page"{% endif %}>Мой список</a>
+          <a href="{% url 'catalog' %}"{% if current == "catalog" or current == "anime-detail" or viewing %} aria-current="page"{% endif %}>Каталог</a>
+          <a href="{% url 'my-list' %}"{% if current == "my-list" %} aria-current="page"{% endif %} aria-label="Мой список"><span class="site-nav-list">Мой список</span><span class="site-nav-list-short">Список</span></a>
           <a href="{% url 'calendar' %}"{% if current == "calendar" %} aria-current="page"{% endif %}>Календарь</a>
-          <a href="{% url 'sequels' %}"{% if current == "sequels" %} aria-current="page"{% endif %}>Продолжения</a>
-          <a href="{% url 'player-magnet' %}"{% if magnet_mode %} aria-current="page"{% endif %}>Плеер</a>
+          <div class="site-nav-extra">{% include "accounts/nav_extra.html" %}</div>
+          <details class="site-nav-more" data-site-more>
+            <summary>Ещё</summary>
+            <div class="site-nav-menu">{% include "accounts/nav_extra.html" %}</div>
+          </details>
         </nav>
+        <script src="{% static 'site-nav.js' %}" defer></script>
       {% endif %}
     {% endwith %}
   </header>

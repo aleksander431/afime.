@@ -22,31 +22,44 @@
         <div class="detail-heading">
           <p class="anime-status">{{ anime.kind_label }} · {{ anime.status_label }}</p>
           <h1>{{ anime.title }}</h1>
-          {% if anime.other_titles %}<p class="anime-aliases">{{ anime.other_titles|join:" · " }}</p>{% endif %}
-        </div>
-        <div class="detail-meta">
-          <dl class="anime-facts">
-            <div><dt>Серии</dt><dd>{% include "catalog/episodes.html" with anime=anime only %}</dd></div>
-            <div><dt>Начало показа</dt><dd>{{ anime.aired_on|default:"Дата уточняется" }}</dd></div>
-            {% if anime.released_on %}<div><dt>Окончание показа</dt><dd>{{ anime.released_on }}</dd></div>{% endif %}
-            {% if anime.score %}<div><dt>Рейтинг Shikimori</dt><dd>{{ anime.score }} из 10</dd></div>{% endif %}
-          </dl>
           <div class="anime-actions">
+            {% if resume_episode %}
+              <form method="post" action="{% url 'player-resume' resume_episode.pk %}">
+                {% csrf_token %}
+                <button type="submit">Продолжить{% if anime.kind != "movie" %} · серия {{ resume_episode.number }}{% endif %}</button>
+              </form>
+              <a class="anime-source" href="{% url 'anime-watch' anime.pk %}{% if anime.kind != 'movie' %}?episode={{ resume_episode.number }}{% endif %}">Выбрать раздачу</a>
+            {% else %}
               <a class="catalog-button" href="{% url 'anime-watch' anime.pk %}{% if episode_next %}?episode={{ episode_next }}{% endif %}">Смотреть</a>
-            {% if anime.source_url %}<a href="{{ anime.source_url }}" rel="noreferrer">На Shikimori</a>{% endif %}
+            {% endif %}
           </div>
         </div>
       </article>
 
-      <nav class="detail-nav" aria-label="Разделы карточки">
-        {% if related_cards %}<a href="#anime-relations">Связанные аниме</a>{% endif %}
-        {% if anime.description %}<a href="#anime-overview">Описание</a>{% endif %}
-        {% if episode_marks %}<a href="#my-episodes">{% if anime.kind == "movie" %}Просмотр{% else %}Серии{% endif %}</a>{% endif %}
-        <a href="#my-anime">Мои отметки</a>
-      </nav>
-
       <div class="detail-body">
+        <div class="detail-personal">{% include "library/actions.html" %}</div>
         <div class="detail-main">
+          <nav class="detail-nav" aria-label="Разделы карточки">
+            {% if related_cards %}<a href="#anime-relations">Связанные аниме</a>{% endif %}
+            {% if anime.description %}<a href="#anime-overview">Описание</a>{% endif %}
+            {% if episode_marks %}<a href="#my-episodes">{% if anime.kind == "movie" %}Просмотр{% else %}Серии{% endif %}</a>{% endif %}
+            <a href="#my-anime">Мои отметки</a>
+          </nav>
+          <div class="detail-meta">
+            <dl class="anime-facts">
+              <div><dt>Серии</dt><dd>{% include "catalog/episodes.html" with anime=anime only %}</dd></div>
+              <div><dt>Начало показа</dt><dd>{{ anime.aired_on|default:"Дата уточняется" }}</dd></div>
+              {% if anime.released_on %}<div><dt>Окончание показа</dt><dd>{{ anime.released_on }}</dd></div>{% endif %}
+              {% if anime.score %}<div><dt>Рейтинг Shikimori</dt><dd>{{ anime.score }} из 10</dd></div>{% endif %}
+            </dl>
+            {% if anime.other_titles %}
+              <details class="anime-aliases">
+                <summary>Другие названия</summary>
+                <ul>{% for title in anime.other_titles %}<li>{{ title }}</li>{% endfor %}</ul>
+              </details>
+            {% endif %}
+            {% if anime.source_url %}<a class="anime-source" href="{{ anime.source_url }}" rel="noreferrer">На Shikimori</a>{% endif %}
+          </div>
           {% if anime.genres %}
             <ul class="detail-tags" aria-label="Жанры и темы">
               {% for genre in anime.genres %}
@@ -98,7 +111,6 @@
           {% endif %}
           {% if episode_marks %}{% include "library/episodes.html" %}{% endif %}
         </div>
-        <div class="detail-personal">{% include "library/actions.html" %}</div>
       </div>
   {% endif %}
 {% endblock %}

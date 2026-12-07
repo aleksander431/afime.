@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -47,7 +47,7 @@ def read(request, notification_id, open_anime=False):
     if open_anime:
         target = reverse("anime-detail", args=[notice.anime_id])
         return redirect(target if notice.stage is not None else target + "#my-episodes")
-    return redirect("notifications")
+    return inbox_return(request)
 
 
 @never_cache
@@ -55,7 +55,14 @@ def read(request, notification_id, open_anime=False):
 @require_POST
 def read_all(request):
     unread_for(request.user).update(read_at=timezone.now())
-    return redirect("notifications")
+    return inbox_return(request)
+
+
+def inbox_return(request):
+    if request.headers.get("X-Afime-Fragment") == "list-action":
+        return JsonResponse({"unread_count": unread_for(request.user).count()})
+    page = positive_id(request.POST.get("page"))
+    return redirect(reverse("notifications") + (f"?page={page}" if page and page > 1 else ""))
 
 
 @never_cache

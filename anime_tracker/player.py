@@ -23,6 +23,19 @@ def stream_salt(request):
     return f"player-stream:{request.session.session_key}"
 
 
+def stream_token(request, info_hash, index, name, content_type):
+    return signing.dumps([info_hash, index, name, content_type], salt=stream_salt(request))
+
+
+def manual_release(link):
+    link = link.strip()
+    info_hash = media_services.magnet_info_hash(link) if len(link) <= MAX_MAGNET_LENGTH else None
+    if not info_hash:
+        return None
+    # Ignore URLs from manual input so only the configured torrent service chooses peer sources.
+    return {"link": f"magnet:?xt=urn:btih:{info_hash}", "title": "Раздача по magnet-ссылке"}
+
+
 def preferred_dub(user, anime_id):
     return ProgressState.objects.filter(user=user, anime_id=anime_id).values_list("preferred_dub", flat=True).first()
 
@@ -70,6 +83,7 @@ def page(request, status=200, **context):
     context["release_details_pending"] = any(release["details_pending"] for release in releases.values())
     choices = {key for release in releases.values() for key in release.get("dubs", ())}
     context["dub_choices"] = [(key, value[0]) for key, value in dubs.STUDIOS.items() if key in choices]
+    context["dub_filter"] = saved.get("dub_filter", "") if matching_search or not viewing else ""
     return render(request, "player.html", context, status=status)
 
 
@@ -85,8 +99,16 @@ def search_results(request, releases, partial, **context):
     anime = context.get("anime")
     aliases = (anime.title, *anime.other_titles) if anime else ()
     results = {uuid4().hex: dubs.describe(release, aliases) for release in releases}
+    previous = request.session.get("releases", {})
+    viewing = context.get("viewing")
+    query = context.get("query")
+    same_search = (
+        (previous.get("viewing") or {}).get("id") == (viewing or {}).get("id")
+        and previous.get("query") == query
+    )
     request.session["releases"] = {
-        "results": results, "expires": time() + (7200 if anime else 600), "viewing": context.get("viewing"),
+        "results": results, "expires": time() + (7200 if anime else 600), "viewing": viewing, "query": query,
+        "dub_filter": previous.get("dub_filter", "") if same_search else "",
     }
     return page(request, releases=results, searched=True, partial=partial, **context)
 
@@ -114,21 +136,20 @@ def magnet(request):
     if request.method != "POST":
         return page(request, **form_context)
 
-    link = request.POST.get("magnet", "").strip()
-    info_hash = media_services.magnet_info_hash(link) if len(link) <= MAX_MAGNET_LENGTH else None
-    if not info_hash:
+    release = manual_release(request.POST.get("magnet", ""))
+    if not release:
         return page(
             request, status=400, error="Вставьте magnet-ссылку с хешем BitTorrent (btih).", **form_context,
         )
 
-    # Manual input can include URLs that would be fetched from the server's network.
-    title = "Раздача по magnet-ссылке"
     try:
-        added_hash = media_services.add_release({"link": f"magnet:?xt=urn:btih:{info_hash}", "title": title})
+        added_hash = media_services.add_release(release)
     except MediaServiceError as error:
         return page(request, status=502, error=str(error), **form_context)
 
-    request.session["torrent"] = {"hash": added_hash.lower(), "title": title, "deadline": time() + 45, "magnet_mode": True}
+    request.session["torrent"] = {
+        "hash": added_hash.lower(), "title": release["title"], "deadline": time() + 45, "magnet_mode": True,
+    }
     return redirect("player-files")
 
 
@@ -202,7 +223,9 @@ def select(request):
                 raise Http404
             viewing = {**viewing, "episode": number}
     studio_keys = release_details(release)["dubs"]
-    dub = request.POST.get("dub", "")
+    selected_filter = request.POST.get("dub", "")
+    dub = selected_filter if selected_filter in studio_keys else ""
+    request.session["releases"] = {**results, "dub_filter": dub}
     if not dub and len(studio_keys) == 1:
         dub = studio_keys[0]
     if dub not in studio_keys:
@@ -310,10 +333,7 @@ def watch(request, index):
     file = torrent.get("files", {}).get(str(index))
     if file is None:
         raise Http404
-    token = signing.dumps(
-        [torrent["hash"], index, file["name"], file["type"]],
-        salt=stream_salt(request),
-    )
+    token = stream_token(request, torrent["hash"], index, file["name"], file["type"])
     mkv = None
     if file["type"] == "video/x-matroska":
         if "audio_files" not in torrent:
@@ -469,7 +489,7 @@ def resume(request, record_id):
 @never_cache
 @require_safe
 def stream(request, token):
-    if not request.session.get("torrent"):
+    if not request.user.is_authenticated and not request.session.get("torrent"):
         raise Http404
     try:
         info_hash, index, name, content_type = signing.loads(
@@ -498,4 +518,5 @@ def stream(request, token):
         if request.method != "HEAD":
             forwarded.pop("Content-Length", None)
         return HttpResponse(status=status, headers=forwarded, content_type=content_type)
+    forwarded["X-Accel-Buffering"] = "no"
     return FileResponse(upstream, status=status, headers=forwarded, content_type=content_type)

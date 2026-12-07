@@ -32,7 +32,7 @@ def media_token(request, info_hash, index, external_audio=()):
 
 
 def load_token(request, token):
-    if not request.session.get("torrent"):
+    if not request.user.is_authenticated and not request.session.get("torrent"):
         raise Http404
     try:
         media = signing.loads(token, salt=salt(request), max_age=TOKEN_AGE)
@@ -84,7 +84,8 @@ def hls(request, token, audio, asset, attempt=0):
     if attempt > 9999:
         raise Http404
     master_params = {"index": index}
-    if audio.startswith("mka-") and any(track["id"] == audio for track in external_audio):
+    uses_mka = audio.startswith("mka-") and any(track["id"] == audio for track in external_audio)
+    if uses_mka:
         audio_index = 0
         master_params["audioFile"] = audio.removeprefix("mka-")
     elif re.fullmatch(r"[0-9]{1,4}", audio) and int(audio) <= 1024:
@@ -105,6 +106,7 @@ def hls(request, token, audio, asset, attempt=0):
         if is_master:
             with media_services.open_mkv_hls(
                 info_hash, asset, {**master_params, "audio": audio_index, "sid": session},
+                external_audio=uses_mka,
             ) as upstream:
                 playlist = upstream.read(128 * 1024).decode("utf-8")
             if not playlist.startswith("#EXTM3U"):
@@ -115,7 +117,7 @@ def hls(request, token, audio, asset, attempt=0):
             prefix = reverse("player-mkv-hls", kwargs=route)
             playlist = playlist.replace(f"/gst/{task_id}/", prefix.removesuffix("video.m3u8"))
             return HttpResponse(playlist, content_type=PLAYLIST_TYPE)
-        upstream = media_services.open_mkv_hls(task_id, asset, {"audio": audio_index})
+        upstream = media_services.open_mkv_hls(task_id, asset, {"audio": audio_index}, external_audio=uses_mka)
     except (media_services.MediaServiceError, HTTPException, OSError, UnicodeError):
         return HttpResponse(MEDIA_ERROR, status=502, content_type="text/plain; charset=utf-8")
 

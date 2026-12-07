@@ -8,13 +8,15 @@
   const seen = new Set(Array.from(grid.children, card => card.dataset.animeId));
   let loading = false;
   let emptyBatches = 0;
+  let edit = 0;
 
   const observer = window.IntersectionObserver && new IntersectionObserver(entries => {
     if (entries.some(entry => entry.isIntersecting)) load();
   }, { rootMargin: "0px 0px 240px" });
 
   async function load() {
-    if (loading || more.hidden) return;
+    if (loading || more.hidden || grid.dataset.listPending) return;
+    const started = edit;
     observer?.unobserve(more);
     loading = true;
     grid.setAttribute("aria-busy", "true");
@@ -22,7 +24,12 @@
     status.textContent = "";
     let observeAgain = false;
     try {
-      const response = await fetch(next.href, { headers: { "X-Afime-Fragment": fragment } });
+      const headers = { "X-Afime-Fragment": fragment };
+      if (grid.dataset.listStart !== undefined) {
+        headers["X-Afime-List-Offset"] = String(Number(grid.dataset.listStart) + grid.children.length);
+      }
+      const response = await fetch(next.href, { headers });
+      if (started !== edit) return;
       if (response.redirected) {
         status.textContent = "Чтобы продолжить, обнови страницу и войди в аккаунт.";
         return;
@@ -33,6 +40,7 @@
 
       const template = document.createElement("template");
       template.innerHTML = await response.text();
+      if (started !== edit) return;
       const items = template.content.querySelector("[data-catalog-items]");
       if (!items) throw new Error("Missing catalog titles");
 
@@ -59,13 +67,14 @@
       status.textContent = template.content.querySelector("[data-catalog-warning]")?.textContent
         || (!following && !grid.children.length ? "Аниме не найдено. Измени название или фильтры." : "");
     } catch {
+      if (started !== edit) return;
       next.textContent = "Повторить загрузку";
       status.textContent = "Не удалось подгрузить тайтлы.";
     } finally {
       if (next.textContent === "Загружаем…") next.textContent = "Загрузить ещё";
       grid.removeAttribute("aria-busy");
       loading = false;
-      if (observeAgain) observer?.observe(more);
+      if (!grid.dataset.listPending && !more.hidden && (observeAgain || started !== edit)) observer?.observe(more);
     }
   }
 
@@ -73,6 +82,10 @@
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     load();
+  });
+  grid.addEventListener("afime-list-start", () => { edit++; });
+  grid.addEventListener("afime-list-finish", () => {
+    if (!loading && !more.hidden) observer?.observe(more);
   });
   observer?.observe(more);
 })();

@@ -1,7 +1,8 @@
 {% load static %}
 <div class="player-theater">
   {% if mkv %}
-    <video id="mkv-video" controls playsinline preload="metadata" data-resume-at="{{ resume_at|default:0 }}"
+    <video id="mkv-video" {% if room_player %}muted data-room-player{% else %}controls{% endif %} playsinline preload="metadata"
+           aria-keyshortcuts="ArrowLeft ArrowRight" data-resume-at="{{ resume_at|default:0 }}"
            data-tracks="{% url 'player-mkv-tracks' mkv %}"
            data-master="{% url 'player-mkv-hls' mkv 0 'master.m3u8' %}"
            data-direct="{% url 'player-stream' token %}" data-preferred-dub="{{ preferred_dub|default:'' }}">
@@ -14,24 +15,16 @@
     <script defer src="{% url 'player-script' 'hls-1.7.3.min.js' %}"></script>
     <script defer src="{% url 'player-script' 'mkv.js' %}"></script>
   {% else %}
-    <video controls playsinline preload="metadata" src="{% url 'player-stream' token %}">
+    <video {% if room_player %}muted data-room-player{% else %}controls{% endif %} playsinline preload="metadata"
+           aria-keyshortcuts="ArrowLeft ArrowRight" src="{% url 'player-stream' token %}">
       Ваш браузер не поддерживает встроенное видео.
     </video>
-    <p id="video-error" role="alert" hidden>Видео недоступно или браузер не поддерживает его формат. Попробуйте другой файл.</p>
-    <script>
-      document.addEventListener("DOMContentLoaded", () => {
-        const video = document.querySelector(".player video");
-        const previous = document.querySelector("#player-previous-source");
-        const showError = () => {
-          document.querySelector("#video-error").hidden = false;
-          if (previous) previous.hidden = false;
-        };
-        video.addEventListener("error", showError);
-        if (video.error) showError();
-      }, {once: true});
-    </script>
+    <p id="video-error" role="status" hidden></p>
+    <button id="video-retry" type="button" hidden>Повторить загрузку</button>
+    <script defer src="{% static 'direct-video.js' %}"></script>
   {% endif %}
 </div>
+<script defer src="{% static 'player-keys.js' %}"></script>
 {% if episode_strip %}{% include "player/episodes.html" %}{% endif %}
 <p class="watch-file">{{ title }}</p>
 {% if files %}
@@ -79,5 +72,8 @@
   </form>
 {% endif %}
 {% if viewing %}
-  <p class="player-footer"><a href="{% url 'anime-watch' viewing.id %}{% if viewing.episode %}?episode={{ viewing.episode }}{% endif %}">Обновить раздачи</a></p>
+  <p class="player-footer">
+    {% if releases %}<a href="#watch-releases">Выбрать раздачу</a>{% endif %}
+    <a href="{% url 'anime-watch' viewing.id %}{% if viewing.episode %}?episode={{ viewing.episode }}{% endif %}">Обновить раздачи</a>
+  </p>
 {% endif %}

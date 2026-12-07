@@ -137,6 +137,7 @@ class PlayerTests(TestCase):
         response = self.client.get(stream, HTTP_RANGE="bytes=5-8")
         self.assertEqual(response.status_code, 206)
         self.assertEqual(response["Content-Range"], "bytes 5-8/10")
+        self.assertEqual(response["X-Accel-Buffering"], "no")
         self.assertEqual(b"".join(response.streaming_content), b"5678")
 
     def test_manual_magnet_with_one_video_skips_file_selection(self):
@@ -477,6 +478,7 @@ class PlayerTests(TestCase):
         def master_response(request, *, timeout):
             params = parse_qs(urlsplit(request.full_url).query)
             self.assertEqual(params["audioFile"], ["19"])
+            self.assertEqual(timeout, 85)
             self.assertEqual(params["audio"], ["0"])
             self.assertEqual(params["index"], ["9"])
             task = f"{INFO_HASH}.{params['sid'][0]}"
@@ -490,12 +492,13 @@ class PlayerTests(TestCase):
         url = urlsplit(self.upstream.call_args.args[0].full_url)
         self.assertIn("-mka-19/seg/6.m4s", url.path)
         self.assertEqual(parse_qs(url.query), {"audio": ["0"]})
+        self.assertEqual(self.upstream.call_args.kwargs["timeout"], 65)
         self.assertEqual(b"".join(segment.streaming_content), b"segment")
 
     @override_settings(JACRED_API_KEY="")
     def test_search_without_key_and_empty_results(self):
         self.upstream.return_value = torznab_response()
-        self.assertContains(self.client.get("/player/?q=test"), "Пока не найдено")
+        self.assertContains(self.client.get("/player/?q=test"), "Подходящих раздач не найдено.")
         self.assertIsNone(self.upstream.call_args.args[0].get_header("X-api-key"))
 
     def test_reports_authentication_and_service_failures(self):

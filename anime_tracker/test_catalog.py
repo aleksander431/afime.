@@ -11,7 +11,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .catalog import PAGE_SIZE, SUGGEST_LIMIT
-from .models import Anime, AnimeRelation, CalendarPreference, CatalogPage, ListEntry
+from .models import (
+    Anime, AnimeRelation, CalendarPreference, CatalogPage, EpisodeProgress, ListEntry, ProgressState,
+    ReleaseFileMapping,
+)
 
 
 GENRE = {"id": "8", "name": "Drama", "russian": "Драма", "kind": "genre"}
@@ -211,6 +214,35 @@ class CatalogTests(TestCase):
         self.api.reset_mock()
         self.assertContains(self.client.get(reverse("anime-detail", args=[54492])), "https://example.test/sequel.webp")
         self.api.assert_not_called()
+
+    def test_detail_offers_the_owners_latest_unfinished_episode(self):
+        now = timezone.now()
+        anime = Anime.objects.create(pk=54492, kind=Anime.Kind.TV, synced_at=now, details_synced_at=now)
+        foreign_user = get_user_model().objects.create_user(username="other-viewer")
+        own_state = ProgressState.objects.create(user=self.user, anime=anime)
+        foreign_state = ProgressState.objects.create(user=foreign_user, anime=anime)
+
+        def record(state, number, last_played_at):
+            mapping = ReleaseFileMapping.objects.create(state=state, number=number, info_hash="a" * 40, file_index=1)
+            return EpisodeProgress.objects.create(
+                state=state, number=number, last_played_at=last_played_at, last_file=mapping,
+                position_seconds=120, watched=False, playback_run=1,
+            )
+
+        older = record(own_state, 1, now - timedelta(days=1))
+        newest = record(own_state, 6, now)
+        foreign = record(foreign_state, 9, now + timedelta(seconds=1))
+        url = reverse("anime-detail", args=[anime.pk])
+        response = self.client.get(url)
+        self.assertContains(response, "Продолжить · серия 6")
+        self.assertContains(response, reverse("player-resume", args=[newest.pk]))
+        self.assertContains(response, reverse("anime-watch", args=[anime.pk]) + "?episode=6")
+        self.assertNotContains(response, reverse("player-resume", args=[older.pk]))
+        self.assertNotContains(response, reverse("player-resume", args=[foreign.pk]))
+
+        own_state.resume_hidden_through_run = 1
+        own_state.save(update_fields=["resume_hidden_through_run"])
+        self.assertContains(self.client.get(url), ">Смотреть</a>")
 
     def test_cached_details_batch_related_cards_and_show_placeholder_for_missing_anime(self):
         now = timezone.now()

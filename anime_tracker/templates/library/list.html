@@ -10,16 +10,19 @@
       {% endfor %}
     </nav>
 
-    <section class="library-results" aria-label="Тайтлы в списке">
+    <section class="library-results" aria-label="Тайтлы в списке" data-list-actions>
       <form class="catalog-filters" action="{% url 'my-list' %}" method="get">
         {{ form.tab }}
-        <div class="library-search">
-          <div>{{ form.q.label_tag }}{{ form.q }}</div>
-          <div>{{ form.order.label_tag }}{{ form.order }}</div>
-          <button type="submit">Применить</button>
-        </div>
-        <label class="catalog-dated">{{ form.new_episodes }} {{ form.new_episodes.label }}</label>
-        {% if form.errors %}<div role="alert">{{ form.errors }}</div>{% endif %}
+        <details class="library-filters" open{% if not form.errors %} data-collapse-library{% endif %}>
+          <summary>Фильтры{% if filters_active %} <span>· применены</span>{% endif %}</summary>
+          <div class="library-search">
+            <div>{{ form.q.label_tag }}{{ form.q }}</div>
+            <div>{{ form.order.label_tag }}{{ form.order }}</div>
+            <button type="submit">Применить</button>
+          </div>
+          <label class="catalog-dated">{{ form.new_episodes }} {{ form.new_episodes.label }}</label>
+          {% if form.errors %}<div role="alert">{{ form.errors }}</div>{% endif %}
+        </details>
       </form>
 
       {% if page.object_list %}
@@ -29,7 +32,7 @@
           <script src="{% static 'catalog-scroll.js' %}" defer></script>
         {% endif %}
       {% elif not form.errors %}
-        <div class="catalog-notice">
+        <div class="catalog-notice" data-list-empty>
           {% if form.q.value %}
             <p>По этому названию ничего не найдено.</p>
           {% elif tab == "bookmarks" %}
@@ -40,6 +43,20 @@
           <a href="{% url 'catalog' %}">Открыть каталог</a>
         </div>
       {% endif %}
+      {% if page.object_list %}<p class="catalog-notice" data-list-empty hidden>В этом разделе пока нет аниме.</p>{% endif %}
+      <dialog class="list-dialog" data-list-dialog aria-labelledby="library-remove-title">
+        <h2 id="library-remove-title">Убрать из списка?</h2>
+        <p data-dialog-title></p>
+        <p>Будут удалены статус просмотра и отметки по сериям.</p>
+        <form class="personal-controls" method="post" data-list-action="remove">
+          {% csrf_token %}
+          <input type="hidden" name="confirm" value="1">
+          <button type="submit">Убрать</button>
+          <button type="button" class="notice-link" data-dialog-cancel autofocus>Отмена</button>
+        </form>
+      </dialog>
+      {% include "catalog/list_feedback.html" %}
     </section>
   </div>
+  <script src="{% static 'list-actions.js' %}" defer></script>
 {% endblock %}

@@ -1,11 +1,11 @@
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import F, OuterRef, Subquery
-from django.http import Http404, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -13,6 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from . import episodes
+from .list_paging import editable_batch
 from .models import Anime, AnimeRating, Bookmark, ListEntry, SequelSubscription, ViewingStatus
 from .notice_delivery import FOLLOWED_STATUSES
 from .sequel_delivery import direct_relations
@@ -161,11 +162,13 @@ def my_list(request):
         episodes.list_progress(request.user, matches)
         matches = [anime for anime in matches if anime.next_episode]
     page = Paginator(matches, PAGE_SIZE).get_page(request.GET.get("page"))
+    fragment = request.headers.get("X-Afime-Fragment") == "library"
+    items, has_next = editable_batch(request, page) if fragment else (page.object_list, page.has_next())
     if not new_only:
-        episodes.list_progress(request.user, page.object_list)
+        episodes.list_progress(request.user, items)
     labels = dict(ViewingStatus.choices)
     undo = request.session.get("episode_undo")
-    for anime in page:
+    for anime in items:
         anime.card_list_status = labels.get(anime.my_status, "")
         anime.undo_episode = undo[1] if undo and undo[0] == anime.pk else None
 
@@ -178,9 +181,11 @@ def my_list(request):
     context = {
         "tab": tab,
         "page": page,
-        "next_page": link(page=page.next_page_number()) if page.has_next() else None,
+        "items": items,
+        "list_start": max(0, page.start_index() - 1),
+        "next_page": link(page=page.number + 1) if has_next else None,
     }
-    if request.headers.get("X-Afime-Fragment") == "library":
+    if fragment:
         response = render(request, "library/batch.html", context)
         response.headers["X-Afime-Fragment"] = "library"
         return response
@@ -188,6 +193,7 @@ def my_list(request):
     return render(request, "library/list.html", {
         **context,
         "form": form,
+        "filters_active": bool(query or new_only or order != "title"),
         "tabs": [(label, link(tab=value), tab == value) for value, label in TABS],
     })
 
@@ -208,9 +214,11 @@ def change_personal(request, anime_id):
     valid = form.is_valid()
     if valid:
         save(request.user, anime, form.cleaned_data[name])
+        if name == "bookmarked" and request.headers.get("X-Afime-Fragment") == "list-action":
+            return HttpResponse(status=204)
         if not wants_fragment:
             if name == "bookmarked" and request.POST.get("back") == "bookmarks":
-                return redirect(reverse("my-list") + "?tab=bookmarks")
+                return redirect(list_return(request.POST.get("next")) or reverse("my-list") + "?tab=bookmarks")
             return redirect(reverse("anime-detail", args=[anime.pk]) + "#my-anime")
     context = {
         "anime": anime,
@@ -224,6 +232,16 @@ def change_personal(request, anime_id):
     return render(request, "catalog/detail.html", {**context, "now": timezone.now()}, status=400)
 
 
+def list_return(value):
+    try:
+        target = urlsplit(value or "")
+    except ValueError:
+        return ""
+    if target.scheme or target.netloc or target.path != reverse("my-list"):
+        return ""
+    return target.path + ("?" + target.query if target.query else "")
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -231,6 +249,7 @@ def remove_entry(request, anime_id):
     if not positive_id(anime_id):
         raise Http404
     entries = ListEntry.objects.filter(user=request.user, anime_id=anime_id)
+    back = list_return(request.POST.get("next") if request.method == "POST" else request.GET.get("next"))
     if request.method == "POST" and request.POST.get("confirm") == "1":
         with transaction.atomic():
             entry = entries.select_for_update().first()
@@ -239,7 +258,9 @@ def remove_entry(request, anime_id):
                 entry.delete()
         if request.session.get("episode_undo", [None])[0] == anime_id:
             request.session.pop("episode_undo", None)
-        return redirect("my-list")
+        if request.headers.get("X-Afime-Fragment") == "list-action":
+            return HttpResponse(status=204)
+        return redirect(back or reverse("my-list"))
     entry = get_object_or_404(entries.select_related("anime"))
-    return render(request, "library/remove.html", {"anime": entry.anime},
+    return render(request, "library/remove.html", {"anime": entry.anime, "list_return": back},
                   status=400 if request.method == "POST" else 200)

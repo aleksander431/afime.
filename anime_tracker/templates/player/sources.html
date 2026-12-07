@@ -1,5 +1,5 @@
 {% load static %}
-<section class="watch-sources" data-release-filter{% if release_details_pending %} data-details-url="{% url 'player-release-dubs' %}"{% endif %}>
+<section id="watch-releases" class="watch-sources" tabindex="-1" data-release-filter{% if release_details_pending %} data-details-url="{% url 'player-release-dubs' %}"{% endif %}>
   <h2 data-release-heading>{% if dub_choices %}Озвучки в раздачах{% else %}Раздачи{% endif %}</h2>
   <div class="dub-choices" role="group" aria-label="Озвучки в раздачах" hidden>
     <button type="button" data-dub="" aria-pressed="true">Все</button>
@@ -14,13 +14,13 @@
     {% csrf_token %}
     {% if viewing.episode %}<input type="hidden" name="episode" value="{{ viewing.episode }}">{% endif %}
     {% if current_file %}<input type="hidden" name="current_file" value="{{ current_file }}">{% endif %}
-    <input type="hidden" name="dub" value="">
-    <ul class="media-options">
+    <input type="hidden" name="dub" value="{{ dub_filter }}">
+    <ul class="media-options release-options">
       {% for id, release in releases.items %}
-        <li data-release-dubs="{{ release.dubs|join:' ' }}"{% if release.details_pending %} data-details-pending{% endif %}>
+        <li class="release-option" data-release-dubs="{{ release.dubs|join:' ' }}"{% if release.details_pending %} data-details-pending{% endif %}>
           <button name="release" value="{{ id }}"{% if id == current_release %} aria-current="true"{% endif %}>
-            <strong>{{ release.title }}</strong>
             <span class="release-dubs"{% if not release.dub_names %} hidden{% endif %}>{{ release.dub_names|join:" · " }}</span>
+            <strong class="release-title">{{ release.title }}</strong>
             {% if release.indexer or release.seeders is not None or release.quality or release.season_match or release.episode_match %}
               <span class="release-meta">
                 {% if release.quality %}<span>{{ release.quality }}</span>{% endif %}
@@ -32,6 +32,10 @@
               </span>
             {% endif %}
           </button>
+          <details class="release-full-title">
+            <summary>Полное название</summary>
+            <p>{{ release.title }}</p>
+          </details>
         </li>
       {% endfor %}
     </ul>

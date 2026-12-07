@@ -1,6 +1,6 @@
-<ul class="anime-grid" data-catalog-items>
-  {% for anime in page %}
-    <li class="library-card" data-anime-id="{{ anime.pk }}">
+<ul class="anime-grid" data-catalog-items data-list-start="{{ list_start }}">
+  {% for anime in items %}
+    <li class="library-card" data-anime-id="{{ anime.pk }}" id="library-card-{{ anime.pk }}">
       <a class="library-card-main" href="{% url 'anime-detail' anime.pk %}">
         {% include "catalog/card-cover.html" with anime=anime only %}
         <div class="anime-card-text">
@@ -33,21 +33,22 @@
           </div>
         {% endif %}
         {% if tab == "bookmarks" and anime.my_status %}
-          <p><a href="{% url 'list-remove' anime.pk %}">Убрать из списка</a></p>
+          <p><a href="{% url 'list-remove' anime.pk %}?next={{ request.get_full_path|urlencode:"" }}">Убрать из списка</a></p>
         {% endif %}
       </div>
       {% if tab == "bookmarks" %}
-        <form class="library-card-dismiss" action="{% url 'anime-personal' anime.pk %}" method="post">
+        <form class="library-card-dismiss" action="{% url 'anime-personal' anime.pk %}" method="post" data-list-action="remove">
           {% csrf_token %}
           <input type="hidden" name="action" value="bookmark">
           <input type="hidden" name="bookmarked" value="0">
           <input type="hidden" name="back" value="bookmarks">
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
           <button class="card-dismiss" type="submit" aria-label="Снять закладку с «{{ anime.title }}»" title="Снять закладку">
             <span aria-hidden="true">×</span>
           </button>
         </form>
       {% elif anime.my_status %}
-        <a class="library-card-dismiss card-dismiss" href="{% url 'list-remove' anime.pk %}" aria-label="Убрать «{{ anime.title }}» из списка" title="Убрать из списка">
+        <a class="library-card-dismiss card-dismiss" href="{% url 'list-remove' anime.pk %}?next={{ request.get_full_path|urlencode:"" }}" data-list-remove aria-label="Убрать «{{ anime.title }}» из списка" title="Убрать из списка">
           <span aria-hidden="true">×</span>
         </a>
       {% endif %}

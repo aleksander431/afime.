@@ -322,6 +322,19 @@ class Notification(models.Model):
         return f"Вышли серии {self.first_episode}–{self.last_episode}"
 
 
+class WatchRoom(models.Model):
+    info_hash = models.CharField(max_length=40, blank=True)
+    file_index = models.PositiveIntegerField(default=0)
+    file_name = models.TextField(blank=True)
+    content_type = models.CharField(max_length=32, blank=True)
+    external_audio = models.JSONField(default=list, blank=True)
+    media_revision = models.PositiveBigIntegerField(default=0)
+    revision = models.PositiveBigIntegerField(default=0)
+    position = models.FloatField(default=0)
+    paused = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+
 class SyncState(models.Model):
     name = models.CharField(max_length=40, primary_key=True)
     last_success_at = models.DateTimeField(null=True)

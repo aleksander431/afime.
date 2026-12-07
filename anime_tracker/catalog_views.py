@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from . import catalog, episodes, library, schedule, shikimori
+from . import catalog, episodes, library, playback, schedule, shikimori
 from .models import Anime, CatalogGenre, ListEntry, ViewingStatus
 
 
@@ -156,9 +156,11 @@ def detail(request, anime_id):
         raise Http404
     zone, auto_timezone = schedule.display_timezone(request)
     event = schedule.event_for(anime, timezone.localtime(timezone.now(), zone)) if anime else None
+    resume_episode = playback.recent_resumable(request.user).filter(state__anime=anime).first() if anime else None
     with timezone.override(zone):
         return render(request, "catalog/detail.html", {
             "anime": anime, "problem": problem, "release_event": event, "auto_timezone": auto_timezone,
+            "resume_episode": resume_episode,
             "related_cards": catalog.related_cards(anime, refresh=not problem) if anime else (),
             **(library.personal_context(request.user, anime) if anime else {}),
             **(episodes.panel_context(request.user, anime, request.GET.get("episodes_page")) if anime else {}),

@@ -7,7 +7,8 @@
   <form class="personal-controls" method="post">
     {% csrf_token %}
     <input type="hidden" name="confirm" value="1">
+    {% if list_return %}<input type="hidden" name="next" value="{{ list_return }}">{% endif %}
     <button type="submit">Убрать</button>
-    <a href="{% url 'anime-detail' anime.pk %}#my-anime">Отмена</a>
+    <a href="{% if list_return %}{{ list_return }}#library-card-{{ anime.pk }}{% else %}{% url 'anime-detail' anime.pk %}#my-anime{% endif %}">Отмена</a>
   </form>
 {% endblock %}

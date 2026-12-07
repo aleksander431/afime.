@@ -4,6 +4,7 @@ from django.urls import path
 
 from . import (
     accounts, catalog_views, data_views, episodes, library, mkv_player, notifications, playback, player, schedule, sequel_views,
+    watch_room,
 )
 from .views import dismiss_resume, health, home
 
@@ -61,4 +62,10 @@ urlpatterns = [
     path("player/mkv/<str:token>/tracks", mkv_player.tracks, name="player-mkv-tracks"),
     path("player/mkv/<str:token>/<str:audio>/retry/<int:attempt>/<path:asset>", mkv_player.hls, name="player-mkv-hls"),
     path("player/mkv/<str:token>/<str:audio>/<path:asset>", mkv_player.hls, name="player-mkv-hls"),
+    path("together/", watch_room.index, name="watch-room"),
+    path("together/state/", watch_room.state, name="watch-room-state"),
+    path("together/command/", watch_room.command, name="watch-room-command"),
+    path("together/prepare/", watch_room.prepare, name="watch-room-prepare"),
+    path("together/files/", watch_room.files, name="watch-room-files"),
+    path("together/select/", watch_room.select_file, name="watch-room-select"),
 ]

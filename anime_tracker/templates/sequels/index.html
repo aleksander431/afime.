@@ -9,13 +9,16 @@
       {% if sequel_sync.last_success_at %}<p>Последнее обновление {{ sequel_sync.last_success_at|date:"d.m.Y H:i T" }}.</p>{% endif %}
     </div>
   {% endif %}
-  {% if sequel_page %}
-    {% include "sequels/batch.html" %}
-    {% if next_page %}
-      <p class="catalog-load-status" data-catalog-status role="status"></p>
-      <script src="{% static 'catalog-scroll.js' %}" defer></script>
+  <div data-list-actions>
+    {% if sequel_page %}
+      {% include "sequels/batch.html" %}
+      {% if next_page %}
+        <p class="catalog-load-status" data-catalog-status role="status"></p>
+        <script src="{% static 'catalog-scroll.js' %}" defer></script>
+      {% endif %}
     {% endif %}
-  {% else %}
-    <p>Открой карточку просмотренного сезона и нажми «Следить за продолжением».</p>
-  {% endif %}
+    <p data-list-empty{% if sequel_page %} hidden{% endif %}>Открой карточку просмотренного сезона и нажми «Следить за продолжением».</p>
+    {% include "catalog/list_feedback.html" %}
+  </div>
+  <script src="{% static 'list-actions.js' %}" defer></script>
 {% endblock %}

@@ -1,0 +1,24 @@
+{% load static %}
+<section class="home-feature-carousel" aria-label="Популярные онгоинги" data-home-feature>
+  {% for anime in featured %}
+    <div class="home-feature home-feature-slide" data-feature-slide{% if not forloop.first %} inert{% endif %}>
+      {% if anime.poster_url %}<img class="cover-backdrop" src="{{ anime.poster_url }}" alt=""{% if not forloop.first %} loading="lazy"{% endif %} referrerpolicy="no-referrer">{% endif %}
+      <div class="home-feature-copy">
+        <p class="feature-status">{{ anime.status_label }} · {{ anime.kind_label }}</p>
+        <h1{% if forloop.first %} id="home-title"{% endif %} tabindex="-1">{{ anime.title }}</h1>
+        <p>{% include "catalog/episodes.html" with anime=anime only %}</p>
+        <a class="catalog-button" href="{% url 'anime-detail' anime.pk %}">Открыть карточку</a>
+      </div>
+      {% include "catalog/poster.html" with anime=anime only %}
+    </div>
+  {% endfor %}
+  {% if featured|length > 1 %}
+    <div class="home-feature-controls" data-feature-controls hidden>
+      <button type="button" data-feature-step="-1" aria-label="Предыдущий тайтл" title="Предыдущий тайтл"><span aria-hidden="true"></span></button>
+      <span data-feature-count aria-hidden="true">1 / {{ featured|length }}</span>
+      <button type="button" data-feature-step="1" aria-label="Следующий тайтл" title="Следующий тайтл"><span aria-hidden="true"></span></button>
+      <span class="home-feature-announcement" data-feature-announcement role="status"></span>
+    </div>
+    <script src="{% static 'home-feature.js' %}" defer></script>
+  {% endif %}
+</section>

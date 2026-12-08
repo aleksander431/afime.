@@ -42,13 +42,19 @@ def home(request):
         return render(request, "accounts/home.html")
     user = request.user
     zone, auto_timezone = display_timezone(request)
+    local_now = timezone.localtime(timezone.now(), zone)
     airing = list(Anime.objects.filter(status=Anime.Status.ONGOING).order_by("-popularity", "pk")[:9])
+    featured = airing[:5]
+    if featured:
+        first = local_now.date().toordinal() % len(featured)
+        featured = featured[first:] + featured[:first]
+        airing.remove(featured[0])
     recent = resume_cards(user)
     new_episodes = unread_for(user).filter(stage__isnull=True).select_related("anime")[:4]
     with timezone.override(zone):
         return render(request, "accounts/home.html", {
-            "featured": airing[0] if airing else None, "airing": airing[1:], "recent": recent,
-            "new_episode_notices": new_episodes, "upcoming": upcoming_for(user, timezone.localtime()),
+            "featured": featured, "airing": airing, "recent": recent,
+            "new_episode_notices": new_episodes, "upcoming": upcoming_for(user, local_now),
             "auto_timezone": auto_timezone,
         })
 

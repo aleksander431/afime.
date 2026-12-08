@@ -10,23 +10,16 @@
       <script src="{% static 'resume-strip.js' %}" defer></script>
     {% endif %}
     <div class="home-lead">
-      <section class="home-feature{% if not featured %} home-feature-empty{% endif %}" aria-labelledby="home-title">
-        {% if featured %}
-          {% if featured.poster_url %}<img class="cover-backdrop" src="{{ featured.poster_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
-          <div class="home-feature-copy">
-            <p class="feature-status">{{ featured.status_label }} · {{ featured.kind_label }}</p>
-            <h1 id="home-title" tabindex="-1">{{ featured.title }}</h1>
-            <p>{% include "catalog/episodes.html" with anime=featured only %}</p>
-            <a class="catalog-button" href="{% url 'anime-detail' featured.pk %}">Открыть карточку</a>
-          </div>
-          {% include "catalog/poster.html" with anime=featured only %}
-        {% else %}
+      {% if featured %}
+        {% include "accounts/home_feature.html" with featured=featured only %}
+      {% else %}
+        <section class="home-feature home-feature-empty" aria-labelledby="home-title">
           <div class="home-feature-copy">
             <h1 id="home-title" tabindex="-1">Главная</h1>
             <a class="catalog-button" href="{% url 'catalog' %}">Открыть каталог</a>
           </div>
-        {% endif %}
-      </section>
+        </section>
+      {% endif %}
       <section class="home-agenda" aria-labelledby="agenda-title">
         <div class="section-heading">
           <h2 id="agenda-title">Ближайшие выпуски</h2>

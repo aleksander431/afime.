@@ -409,6 +409,7 @@ def watch(request, index):
             context["episode_max"] = limit
     return page(
         request, viewing=viewing, title=file["name"], token=token, mkv=mkv, index=index,
+        track_scope=torrent["hash"],
         files=sorted_files(torrent) if len(torrent["files"]) > 1 else {}, current_file=str(index),
         current_release=torrent.get("release_id"), return_to_previous=bool(torrent.get("previous")),
         magnet_mode=torrent.get("magnet_mode", False), **context,

@@ -161,7 +161,7 @@ class PlayerTests(TestCase):
         self.client.post(magnet_url, {"magnet": MAGNET})
         self.client.get(reverse("player-files"))
         watch = self.client.get(first)
-        self.assertContains(watch, f'href="{second}">Следующая серия</a>')
+        self.assertContains(watch, f'href="{second}" data-player-next>Следующая серия</a>')
         payload = {
             "token": watch.context["magnet_progress_token"], "position": 75, "duration": 1200, "sequence": 1,
         }

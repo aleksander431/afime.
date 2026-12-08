@@ -71,5 +71,6 @@
     save(true);
     if (next) next.hidden = false;
   });
-  window.addEventListener("pagehide", () => save(false, true), { capture: true });
+  video.addEventListener("afime-before-switch", () => save(false, true));
+  window.addEventListener("pagehide", () => save(false, true), { capture: true, signal: window.afimePlayer.signal });
 })();

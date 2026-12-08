@@ -44,4 +44,4 @@
     <button type="button" class="notice-link" data-more-details hidden>Проверить ещё описания</button>
   {% endif %}
 </section>
-{% if dub_choices or release_details_pending %}<script defer src="{% static 'player-sources.js' %}"></script>{% endif %}
+{% if dub_choices or release_details_pending %}<script defer data-player-module src="{% static 'player-sources.js' %}"></script>{% endif %}

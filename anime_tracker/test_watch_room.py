@@ -143,8 +143,35 @@ class WatchRoomTests(TestCase):
                 self.assertEqual((result.json()["paused"], result.json()["position"]), (paused, expected))
         with patch("anime_tracker.watch_room.timezone.now", return_value=start + timedelta(seconds=15)):
             joined = self.client.get(self.state)
-        self.assertEqual(joined.json(), {"media_revision": 1, "revision": 5, "paused": False, "position": 104})
+        self.assertEqual(joined.json(), {
+            "media_revision": 1, "revision": 5, "paused": False, "position": 104,
+            "auto_next": False, "next_cancelled": False,
+        })
         self.assertIn("no-store", joined.headers["Cache-Control"])
+
+    def test_room_autonext_can_be_cancelled_for_everyone_without_resetting_position(self):
+        room = WatchRoom.objects.create(
+            pk=1, info_hash=INFO_HASH, file_index=1, file_name="01.mp4", content_type="video/mp4",
+            media_revision=4, revision=5, position=42, paused=False,
+        )
+        settings = {"position": 0, "revision": 5, "action": "auto-on"}
+        self.assertTrue(self.client.post(self.command, settings).json()["auto_next"])
+        self.assertTrue(self.friend.get(self.state).json()["auto_next"])
+        settings.update(revision=6, action="cancel-next")
+        self.assertTrue(self.friend.post(self.command, settings).json()["next_cancelled"])
+        room.refresh_from_db()
+        self.assertEqual(room.position, 42)
+
+        select = reverse("watch-room-select")
+        self.upstream.side_effect = [json_response({"file_stats": FILES}), json_response({"file_stats": FILES})]
+        fields = {"media_revision": 4, "next": "1"}
+        self.assertRedirects(self.client.post(select, {**fields, "automatic_revision": 7}), self.room)
+        self.assertEqual(WatchRoom.objects.get().file_index, 1)
+        self.assertRedirects(self.client.post(select, fields), self.room)
+        state = self.friend.get(self.state).json()
+        self.assertTrue(state["auto_next"])
+        self.assertFalse(state["next_cancelled"])
+        self.assertEqual(WatchRoom.objects.get().file_index, 4)
 
     def test_room_requires_login_csrf_and_valid_commands(self):
         anonymous = Client()

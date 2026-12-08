@@ -24,21 +24,24 @@
         <path data-icon="alternate" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>
       </svg>
     </button>
-    {% if mkv %}
       <details class="video-track-settings">
-        <summary class="video-icon-button" aria-label="Звуковые дорожки и субтитры" title="Звуковые дорожки и субтитры">
+        <summary class="video-icon-button" aria-label="Настройки видео" title="Настройки видео">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <circle cx="12" cy="5" r="1.8"/>
             <circle cx="12" cy="12" r="1.8"/>
             <circle cx="12" cy="19" r="1.8"/>
           </svg>
         </summary>
-        <div class="tracks">
-          <label hidden>Звуковая дорожка <select id="mkv-audio"></select></label>
-          <label hidden>Субтитры <select id="mkv-subtitles"></select></label>
+        <div class="video-settings">
+          {% if mkv %}
+            <div class="tracks">
+              <label hidden>Звуковая дорожка <select id="mkv-audio"></select></label>
+              <label hidden>Субтитры <select id="mkv-subtitles"></select></label>
+            </div>
+          {% endif %}
+          <label class="video-auto-next"><input type="checkbox" data-autonext> Автопереход{% if room_player %} для всех{% endif %}</label>
         </div>
       </details>
-    {% endif %}
   </div>
   <input id="video-seek" type="range" min="0" max="0" step="0.1" value="0" data-player-seek
          aria-label="{% if room_player %}Перемотать для всех{% else %}Перемотать{% endif %}"

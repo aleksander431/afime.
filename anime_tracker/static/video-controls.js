@@ -10,9 +10,82 @@
   const seek = controls.querySelector("#video-seek");
   const clock = controls.querySelector("#video-time");
   const inRoom = video.hasAttribute("data-room-player");
+  const player = window.afimePlayer;
+  const { signal } = player;
+  const autoNext = controls.querySelector("[data-autonext]");
+  const overlay = theater.querySelector("[data-player-next-overlay]");
+  const countdown = overlay.querySelector("[data-countdown]");
+  const cancelNext = overlay.querySelector("[data-cancel-next]");
+  const personalNext = inRoom ? null : document.querySelector("[data-player-next]");
   let lastVolume = 1;
   let controlsTimer;
   let dragging = false;
+  let countdownTimer;
+  let atEnd = false;
+  let hasNext = Boolean(personalNext);
+  let autoAllowed = true;
+  let cancelled = false;
+  let nextFailed = false;
+  let advancing = false;
+
+  function stopCountdown() {
+    clearInterval(countdownTimer);
+    countdownTimer = undefined;
+    countdown.textContent = "";
+  }
+
+  function openNext(automatic) {
+    if (advancing) return;
+    advancing = true;
+    stopCountdown();
+    overlay.hidden = true;
+    if (inRoom) video.dispatchEvent(new CustomEvent("afime-next", { detail: automatic }));
+    else if (personalNext instanceof HTMLFormElement) personalNext.requestSubmit();
+    else personalNext?.click();
+  }
+
+  function updateNext() {
+    overlay.hidden = !atEnd || !hasNext || advancing;
+    const counting = !overlay.hidden && autoNext.checked && autoAllowed && !cancelled && !nextFailed;
+    cancelNext.hidden = !counting;
+    if (!counting) {
+      stopCountdown();
+      return;
+    }
+    if (countdownTimer !== undefined) return;
+    const deadline = performance.now() + 7000;
+    countdown.textContent = "Следующая серия через 7 сек.";
+    countdownTimer = setInterval(() => {
+      const seconds = Math.ceil((deadline - performance.now()) / 1000);
+      if (seconds <= 0) openNext(true);
+      else countdown.textContent = `Следующая серия через ${seconds} сек.`;
+    }, 250);
+  }
+
+  autoNext.checked = !inRoom && player.preference("auto-next") === true;
+  autoNext.addEventListener("change", () => {
+    nextFailed = false;
+    if (inRoom) video.dispatchEvent(new CustomEvent("afime-auto-next", { detail: autoNext.checked }));
+    else {
+      player.preference("auto-next", autoNext.checked);
+      updateNext();
+    }
+  });
+  overlay.querySelector("[data-open-next]").addEventListener("click", () => openNext(false));
+  cancelNext.addEventListener("click", () => {
+    cancelled = true;
+    updateNext();
+    if (inRoom) video.dispatchEvent(new Event("afime-cancel-next"));
+  });
+  video.addEventListener("afime-next-failed", () => {
+    advancing = false;
+    nextFailed = true;
+    updateNext();
+  });
+  signal.addEventListener("abort", () => {
+    clearTimeout(controlsTimer);
+    stopCountdown();
+  }, { once: true });
 
   function timeLabel(value) {
     const seconds = Math.max(0, Math.floor(value));
@@ -95,28 +168,79 @@
     updateVolume();
     if (inRoom && level > 0) video.dispatchEvent(new Event("afime-reconnect"));
   });
-  video.addEventListener("volumechange", updateVolume);
+  const soundPreference = player.preference("sound");
+  if (soundPreference) {
+    if (Number.isFinite(soundPreference.volume) && soundPreference.volume > 0 && soundPreference.volume <= 1) {
+      video.volume = soundPreference.volume;
+    }
+    if (typeof soundPreference.muted === "boolean") video.muted = soundPreference.muted;
+  }
+  video.addEventListener("volumechange", () => {
+    updateVolume();
+    player.preference("sound", { volume: lastVolume, muted: video.muted || video.volume === 0 });
+  });
   updateVolume();
 
   const canExpand = document.fullscreenEnabled && theater.requestFullscreen;
   fullscreen.hidden = !(canExpand || video.webkitEnterFullscreen);
-  fullscreen.addEventListener("click", () => {
+  function toggleFullscreen() {
     if (document.fullscreenElement === theater) document.exitFullscreen().catch(() => {});
+    else if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen?.();
     else if (canExpand) theater.requestFullscreen().catch(() => {});
     else video.webkitEnterFullscreen?.();
+  }
+  fullscreen.addEventListener("click", toggleFullscreen);
+  let previousTap;
+  let lastTouch = -Infinity;
+  video.addEventListener("dblclick", event => {
+    // Some browsers emit a mouse double-click after two touch taps.
+    if (event.timeStamp - lastTouch < 450) return;
+    event.preventDefault();
+    toggleFullscreen();
   });
-  document.addEventListener("fullscreenchange", () => {
-    const expanded = document.fullscreenElement === theater;
+  video.addEventListener("pointerup", event => {
+    if (event.pointerType !== "touch" || !event.isPrimary) return;
+    lastTouch = event.timeStamp;
+    if (previousTap && lastTouch - previousTap.time <= 350
+        && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) <= 24) {
+      previousTap = undefined;
+      toggleFullscreen();
+    } else {
+      previousTap = { time: lastTouch, x: event.clientX, y: event.clientY };
+    }
+  });
+  video.addEventListener("pointercancel", () => { previousTap = undefined; });
+  function updateFullscreen() {
+    const expanded = document.fullscreenElement === theater || video.webkitDisplayingFullscreen;
     setButtonState(fullscreen, expanded, expanded ? "Выйти из полноэкранного режима" : "На весь экран");
     showControls();
-  });
-  for (const event of ["pointermove", "pointerdown", "focusin"]) theater.addEventListener(event, showControls);
+  }
+  document.addEventListener("fullscreenchange", updateFullscreen, { signal });
+  for (const event of ["webkitbeginfullscreen", "webkitendfullscreen"]) video.addEventListener(event, updateFullscreen);
+  updateFullscreen();
+  for (const event of ["pointermove", "pointerdown", "focusin"]) theater.addEventListener(event, showControls, { signal });
   for (const event of ["play", "pause", "ended"]) video.addEventListener(event, showControls);
   if (inRoom) {
-    video.addEventListener("afime-controls-state", event => updatePlayback(event.detail));
+    video.addEventListener("afime-controls-state", event => {
+      const state = event.detail;
+      updatePlayback(state);
+      atEnd = state.atEnd;
+      if (!atEnd) nextFailed = false;
+      hasNext = state.hasNext;
+      autoNext.checked = state.autoNext;
+      autoAllowed = state.autoAllowed;
+      cancelled = state.nextCancelled;
+      updateNext();
+    });
   } else {
     function updateLocalPlayback() {
       updatePlayback({ paused: video.paused, position: video.currentTime });
+      if (atEnd !== video.ended) {
+        atEnd = video.ended;
+        cancelled = false;
+        nextFailed = false;
+        updateNext();
+      }
     }
     for (const event of ["loadedmetadata", "emptied", "durationchange", "timeupdate", "play", "pause", "ended"]) {
       video.addEventListener(event, updateLocalPlayback);

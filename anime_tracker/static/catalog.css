@@ -340,6 +340,7 @@
 .room-file-choice { color: var(--text); background: var(--panel); border-color: var(--line); }
 #room-files [role="alert"] + form { margin-top: .5rem; }
 .controlled-theater { position: relative; }
+.controlled-theater video { touch-action: manipulation; }
 .video-controls {
   position: absolute;
   inset: auto 0 0;
@@ -369,10 +370,9 @@
 .video-icon-button svg { width: 1.35rem; height: 1.35rem; }
 .video-icon-button[data-active] [data-icon="default"],
 .video-icon-button:not([data-active]) [data-icon="alternate"] { display: none; }
-.video-track-settings:not(:has(label:not([hidden]))) { display: none; }
 .video-track-settings summary { width: 2.5rem; list-style: none; cursor: pointer; }
 .video-track-settings summary::-webkit-details-marker { display: none; }
-.video-track-settings .tracks {
+.video-settings {
   position: absolute;
   inset: auto .5rem calc(100% - .55rem) auto;
   width: min(17rem, calc(100% - 1rem));
@@ -383,7 +383,24 @@
   border-radius: .55rem;
   background: var(--background);
 }
-.controlled-theater:fullscreen .video-track-settings .tracks { max-height: min(50vh, 16rem); }
+.controlled-theater:fullscreen .video-settings { max-height: min(50vh, 16rem); }
+.video-auto-next { display: flex; align-items: center; gap: .35rem; color: var(--text); font-size: .88rem; }
+.tracks:has(label:not([hidden])) + .video-auto-next { margin-top: .65rem; }
+.player-next-overlay, .player-message {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  max-width: calc(100% - 1rem);
+  margin: 0;
+  padding: .65rem;
+  border-radius: .55rem;
+  background: #101719e8;
+  text-align: center;
+}
+.player-next-overlay { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
+.player-next-overlay [data-countdown]:not(:empty) { flex-basis: 100%; }
+.player-next-overlay button { padding: .35rem .65rem; font-size: .85rem; }
+.controlled-theater .player-message { inset-block-start: .45rem; translate: -50% 0; color: #fff; z-index: 1; }
 #video-time { margin-inline-end: auto; white-space: nowrap; font-size: .85rem; font-variant-numeric: tabular-nums; }
 #video-volume, #video-seek {
   height: 1.4rem;

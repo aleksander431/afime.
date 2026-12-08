@@ -1,11 +1,13 @@
 {% load static l10n %}
-<div class="player-theater{% if room_player or mkv %} controlled-theater{% endif %}">
+<div class="player-theater controlled-theater">
+  <script defer src="{% static 'player-session.js' %}"></script>
   {% if mkv %}
     <video id="mkv-video" {% if room_player %}muted data-room-player{% else %}controls{% endif %} playsinline preload="metadata"
            aria-keyshortcuts="ArrowLeft ArrowRight" data-resume-at="{{ resume_at|default:0|unlocalize }}"
            data-tracks="{% url 'player-mkv-tracks' mkv %}"
            data-master="{% url 'player-mkv-hls' mkv 0 'master.m3u8' %}"
-           data-direct="{% url 'player-stream' token %}" data-preferred-dub="{{ preferred_dub|default:'' }}">
+           data-direct="{% url 'player-stream' token %}" data-preferred-dub="{{ preferred_dub|default:'' }}"
+           data-track-scope="{{ track_scope|default:'' }}">
       Ваш браузер не поддерживает встроенное видео.
     </video>
     <div class="player-feedback">
@@ -14,8 +16,8 @@
       <button id="mkv-direct" type="button" hidden>Открыть исходный файл</button>
       <noscript><a href="{% url 'player-stream' token %}">Открыть исходный файл</a></noscript>
     </div>
-    <script defer src="{% url 'player-script' 'hls-1.7.3.min.js' %}"></script>
-    <script defer src="{% url 'player-script' 'mkv.js' %}"></script>
+    <script defer data-player-module data-player-library src="{% url 'player-script' 'hls-1.7.3.min.js' %}"></script>
+    <script defer data-player-module src="{% url 'player-script' 'mkv.js' %}"></script>
   {% else %}
     <video {% if room_player %}muted data-room-player{% else %}controls{% endif %} playsinline preload="metadata"
            aria-keyshortcuts="ArrowLeft ArrowRight" src="{% url 'player-stream' token %}">
@@ -25,14 +27,18 @@
       <p id="video-error" role="status" hidden></p>
       <button id="video-retry" type="button" hidden>Повторить загрузку</button>
     </div>
-    <script defer src="{% static 'direct-video.js' %}"></script>
+    <script defer data-player-module src="{% static 'direct-video.js' %}"></script>
   {% endif %}
-  {% if room_player or mkv %}
-    {% include "player/controls.html" %}
-    <script defer src="{% static 'video-controls.js' %}"></script>
-  {% endif %}
+  {% include "player/controls.html" %}
+  <p class="player-message" data-player-message role="status" hidden></p>
+  <div class="player-next-overlay" data-player-next-overlay hidden>
+    <span data-countdown></span>
+    <button type="button" data-open-next>Смотреть следующую</button>
+    <button type="button" data-cancel-next>Отмена</button>
+  </div>
+  <script defer data-player-module src="{% static 'video-controls.js' %}"></script>
 </div>
-<script defer src="{% static 'player-keys.js' %}"></script>
+<script defer data-player-module src="{% static 'player-keys.js' %}"></script>
 {% if episode_strip %}{% include "player/episodes.html" %}{% endif %}
 <p class="watch-file">{{ title }}</p>
 {% if files %}
@@ -64,14 +70,14 @@
   </form>
   <p id="playback-status" role="status" hidden></p>
   {% if has_next %}
-    <form id="next-episode" method="post" action="{% url 'player-next' %}" {% if not episode_watched %}hidden{% endif %}>
+    <form id="next-episode" data-player-next method="post" action="{% url 'player-next' %}" {% if not episode_watched %}hidden{% endif %}>
       {% csrf_token %}
       <input type="hidden" name="token" value="{{ progress_token }}">
       <button type="submit">Следующая серия</button>
     </form>
   {% endif %}
-  {% if magnet_next %}<a class="catalog-button" href="{% url 'player-watch' magnet_next %}">Следующая серия</a>{% endif %}
-  <script defer src="{% static 'playback.js' %}"></script>
+  {% if magnet_next %}<a class="catalog-button" href="{% url 'player-watch' magnet_next %}" data-player-next>Следующая серия</a>{% endif %}
+  <script defer data-player-module src="{% static 'playback.js' %}"></script>
 {% elif episode_max %}
   <form method="post" action="{% url 'player-bind' index %}">
     {% csrf_token %}

@@ -342,6 +342,8 @@ class WatchRoom(models.Model):
     revision = models.PositiveBigIntegerField(default=0)
     position = models.FloatField(default=0)
     paused = models.BooleanField(default=True)
+    auto_next = models.BooleanField(default=False)
+    cancelled_next_media = models.PositiveBigIntegerField(default=0)
     updated_at = models.DateTimeField(default=timezone.now)
 
 

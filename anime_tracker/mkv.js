@@ -8,6 +8,10 @@
   const retryButton = document.querySelector("#mkv-retry");
   const directButton = document.querySelector("#mkv-direct");
   const previousSource = document.querySelector("#player-previous-source");
+  const player = window.afimePlayer;
+  const { signal } = player;
+  const trackKey = video.dataset.trackScope ? `tracks.${video.dataset.trackScope}` : "";
+  const preferences = (trackKey && player.preference(trackKey)) || {};
   const nativeTracks = () => Array.from(video.textTracks).filter(
     track => track.kind === "subtitles" || track.kind === "captions"
   );
@@ -18,6 +22,7 @@
   let usingNative = false;
   let subtitle = -1;
   let audioTracks = [];
+  let subtitleTracks = [];
   let source;
   let attempt = 0;
   let waitTimer;
@@ -41,6 +46,28 @@
     } catch {
       return language;
     }
+  }
+
+  function trackIdentity(track) {
+    return {
+      title: (track.title || track.name || track.label || "").trim().toLowerCase(),
+      language: (track.language || track.lang || "").toLowerCase(),
+      studios: track.dubs || [],
+    };
+  }
+
+  function preferredTrack(tracks, saved) {
+    if (!saved) return -1;
+    const identities = tracks.map(trackIdentity);
+    for (const matches of [
+      track => saved.title && track.title === saved.title && track.language === saved.language,
+      track => track.studios.some(studio => saved.studios?.includes(studio)),
+      track => saved.language && saved.language !== "und" && track.language === saved.language,
+    ]) {
+      const indices = identities.map((track, index) => matches(track) ? index : -1).filter(index => index >= 0);
+      if (indices.length === 1) return indices[0];
+    }
+    return -1;
   }
 
   function message(text) {
@@ -68,6 +95,7 @@
   }
 
   function showSubtitles(tracks) {
+    subtitleTracks = tracks;
     subtitleSelect.replaceChildren(new Option("Выкл.", "-1"));
     tracks.forEach((track, index) => {
       const label = track.name || track.label || languageName(track.lang || track.language);
@@ -75,7 +103,9 @@
     });
     subtitleSelect.parentElement.hidden = !tracks.length;
     if (tracks.length) {
-      subtitleSelect.value = subtitle < tracks.length ? subtitle : -1;
+      subtitleSelect.value = preferences.subtitle === undefined
+        ? (subtitle < tracks.length ? subtitle : -1)
+        : preferredTrack(tracks, preferences.subtitle);
       selectSubtitle();
     }
   }
@@ -138,7 +168,7 @@
     directButton.hidden = true;
     if (previousSource) previousSource.hidden = true;
     const starting = external ? "Подготавливаем видео и внешнюю озвучку…" : "Подготовка видео…";
-    waitForVideo(retried ? "Поток прервался. Повторяем загрузку…" : starting, limits.start);
+    waitForVideo(retried ? "Восстанавливаем поток с выбранной позиции…" : starting, limits.start);
 
     video.onloadedmetadata = () => {
       if ((!useHls || usingNative) && position > 0) {
@@ -184,15 +214,25 @@
 
   audioSelect.addEventListener("change", () => {
     const { position, resume } = currentPlayback();
-    playSource(position, resume, true);
     const track = audioTracks.find(item => String(item.id) === audioSelect.value);
+    if (track && trackKey) {
+      preferences.audio = trackIdentity(track);
+      player.preference(trackKey, preferences);
+    }
+    playSource(position, resume, true);
     const form = document.querySelector("#playback-progress");
     if (!form?.dataset.dubUrl || track?.dubs?.length !== 1) return;
     const data = new URLSearchParams(new FormData(form));
     data.set("dub", track.dubs[0]);
     fetch(form.dataset.dubUrl, { method: "POST", body: data, keepalive: true }).catch(() => {});
   });
-  subtitleSelect.addEventListener("change", selectSubtitle);
+  subtitleSelect.addEventListener("change", () => {
+    selectSubtitle();
+    if (trackKey) {
+      preferences.subtitle = subtitleTracks[subtitle] ? trackIdentity(subtitleTracks[subtitle]) : null;
+      player.preference(trackKey, preferences);
+    }
+  });
   retryButton.addEventListener("click", () => {
     const { position, resume } = currentPlayback();
     playSource(position, resume, source?.useHls ?? true);
@@ -211,7 +251,7 @@
     source.seekPosition = video.currentTime;
     source.recoveredAt = undefined;
     stopWaiting();
-    waitForVideo("Загружаем выбранный момент…", source.limits.wait);
+    waitForVideo(source.external ? "Готовим видео и озвучку для выбранной позиции…" : "Загружаем выбранный момент…", source.limits.wait);
   });
   video.addEventListener("timeupdate", () => {
     if (!source?.retried || !source.ready || source.failed || video.seeking || video.paused) return;
@@ -231,13 +271,13 @@
   video.textTracks.addEventListener("addtrack", () => {
     if (usingNative) showSubtitles(nativeTracks());
   });
-  window.addEventListener("pagehide", event => {
-    if (!event.persisted) {
-      stopWaiting();
-      source = undefined;
-      hls?.destroy();
-    }
-  });
+  function dispose() {
+    stopWaiting();
+    source = undefined;
+    hls?.destroy();
+  }
+  window.addEventListener("pagehide", event => { if (!event.persisted) dispose(); }, { signal });
+  signal.addEventListener("abort", dispose, { once: true });
 
   async function loadTracks() {
     if (!window.Hls?.isSupported() && !video.canPlayType("application/vnd.apple.mpegurl")) {
@@ -245,7 +285,7 @@
       return;
     }
     try {
-      const response = await fetch(video.dataset.tracks);
+      const response = await fetch(video.dataset.tracks, { signal });
       if (!response.ok) throw new Error();
       const { audio } = await response.json();
       audioTracks = audio;
@@ -255,10 +295,12 @@
       });
       if (!audio.length) audioSelect.add(new Option("По умолчанию", 0));
       audioSelect.parentElement.hidden = audio.length < 2;
-      const preferred = audio.find(track => track.dubs?.includes(video.dataset.preferredDub));
+      const saved = preferredTrack(audio, preferences.audio);
+      const preferred = audio[saved] || audio.find(track => track.dubs?.includes(video.dataset.preferredDub));
       if (preferred) audioSelect.value = preferred.id;
       playSource(Number(video.dataset.resumeAt), false, true);
     } catch {
+      if (signal.aborted) return;
       audioSelect.add(new Option("По умолчанию", 0));
       playSource(Number(video.dataset.resumeAt), false, true);
     }

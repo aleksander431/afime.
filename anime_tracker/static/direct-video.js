@@ -4,6 +4,7 @@
   const retry = document.querySelector("#video-retry");
   const previous = document.querySelector("#player-previous-source");
   if (!video || !status || !retry) return;
+  const { signal } = window.afimePlayer;
 
   let timer;
   let recovery;
@@ -22,7 +23,7 @@
   }
 
   function waitForVideo(text) {
-    if (timer !== undefined) return;
+    if (signal.aborted || timer !== undefined) return;
     showStatus(text);
     timer = setTimeout(() => onFailure(true), 32000);
   }
@@ -36,7 +37,7 @@
     if (previous) previous.hidden = true;
     video.dataset.reloading = "true";
     video.load();
-    waitForVideo("Возобновляем загрузку видео…");
+    waitForVideo("Восстанавливаем видео с выбранной позиции…");
   }
 
   function onFailure(canRetry) {
@@ -82,9 +83,12 @@
   });
   video.addEventListener("error", onError);
   for (const event of ["canplay", "playing", "seeked"]) video.addEventListener(event, onReady);
-  for (const event of ["waiting", "stalled", "seeking"]) video.addEventListener(event, () => {
+  for (const event of ["waiting", "stalled", "seeking"]) video.addEventListener(event, cause => {
     stablePosition = undefined;
-    if (!video.paused || video.seeking) waitForVideo("Ждём данные от TorrServer…");
+    if (cause.type === "seeking") clearWait();
+    if (!video.paused || video.seeking) {
+      waitForVideo(video.seeking ? "Ждём данные для выбранной позиции…" : "Ждём данные от TorrServer…");
+    }
   });
   video.addEventListener("timeupdate", () => {
     if (!retried || recovery || video.paused || video.seeking || video.readyState < 3) return;
@@ -92,6 +96,7 @@
     if (video.currentTime - stablePosition >= 3) retried = false;
   });
   retry.addEventListener("click", reloadVideo);
-  window.addEventListener("pagehide", clearWait);
+  window.addEventListener("pagehide", clearWait, { signal });
+  signal.addEventListener("abort", clearWait, { once: true });
   onError();
 })();

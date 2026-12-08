@@ -11,7 +11,7 @@
 {% elif pending %}
   <p data-room-pending>Получаем список файлов…</p>
 {% elif files %}
-  <form method="post" action="{% url 'watch-room-select' %}">
+  <form method="post" action="{% url 'watch-room-select' %}" data-room-select>
     {% csrf_token %}
     {% if media_revision %}
       <input type="hidden" name="media_revision" value="{{ media_revision|unlocalize }}">

@@ -20,7 +20,9 @@ CANDIDATE = "watch_room_candidate"
 
 
 class PlaybackCommand(forms.Form):
-    action = forms.ChoiceField(choices=[(action, action) for action in ("play", "pause", "seek")])
+    action = forms.ChoiceField(choices=[(action, action) for action in (
+        "play", "pause", "seek", "auto-on", "auto-off", "cancel-next",
+    )])
     position = forms.FloatField(min_value=0, max_value=playback.MAX_SECONDS)
     revision = forms.IntegerField(min_value=0, max_value=2**63 - 1)
 
@@ -42,6 +44,8 @@ def room_state(room, now):
         "revision": room.revision,
         "position": min(position, playback.MAX_SECONDS),
         "paused": room.paused,
+        "auto_next": room.auto_next,
+        "next_cancelled": bool(room.media_revision and room.cancelled_next_media == room.media_revision),
     }
 
 
@@ -52,6 +56,7 @@ def index(request):
     room = current_room()
     context = {
         "room": room, "magnet_max_length": player.MAX_MAGNET_LENGTH,
+        "track_scope": room.info_hash,
         "has_candidate": bool(request.session.get(CANDIDATE)), "room_magnet": room_magnet(room),
     }
     if room.media_revision:
@@ -84,6 +89,15 @@ def command(request):
         now = timezone.now()
         if room.revision != form.cleaned_data["revision"]:
             return JsonResponse(room_state(room, now), status=409)
+        if action in {"auto-on", "auto-off", "cancel-next"}:
+            room.revision += 1
+            if action == "cancel-next":
+                room.cancelled_next_media = room.media_revision
+                room.save(update_fields=["cancelled_next_media", "revision"])
+            else:
+                room.auto_next = action == "auto-on"
+                room.save(update_fields=["auto_next", "revision"])
+            return JsonResponse(room_state(room, now))
         room.position = form.cleaned_data["position"]
         if action != "seek":
             room.paused = action == "pause"
@@ -191,6 +205,12 @@ def select_file(request):
         room, _ = WatchRoom.objects.select_for_update().get_or_create(pk=ROOM_ID)
         if saved is not None and saved != str(room.media_revision):
             messages.info(request, "Видео в комнате уже сменилось.")
+            return redirect("watch-room")
+        automatic_revision = request.POST.get("automatic_revision")
+        if start_next and automatic_revision is not None and (
+            automatic_revision != str(room.revision) or not room.auto_next or room.paused
+            or room.cancelled_next_media == room.media_revision
+        ):
             return redirect("watch-room")
         if room.info_hash == info_hash and room.file_index == index:
             request.session.pop(CANDIDATE, None)

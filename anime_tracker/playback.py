@@ -236,8 +236,21 @@ def open_episode(request, anime, number, torrent, index, *, indexed=()):
             },
         )
         record = state.episodes.filter(number=number).first()
+        run = time_ns()
+        if record is None:
+            record = EpisodeProgress(state=state, number=number, watched=False)
+        if not (record.watched or record.finished or record.position_seconds):
+            # Keep the selected episode available even before the stream starts.
+            if (record.last_file_id, record.last_file_index) != (mapping.pk, index):
+                record.duration_seconds = 0
+            record.last_file = mapping
+            record.last_file_index = index
+            record.last_played_at = timezone.now()
+            record.playback_run = run
+            record.playback_sequence = 0
+            record.save()
         token = signing.dumps(
-            [mapping.pk, state.playback_generation, time_ns(), index],
+            [mapping.pk, state.playback_generation, run, index],
             salt=token_salt(request),
         )
     position = record.position_seconds if record and not record.watched else 0
@@ -274,7 +287,9 @@ def automatic_mark(owner):
 
 def resumable(owner):
     return EpisodeProgress.objects.filter(
-        state__user=owner, watched=False, position_seconds__gt=0, last_file__isnull=False,
+        state__user=owner, watched=False, last_file__isnull=False,
+    ).filter(
+        Q(position_seconds__gt=0) | Q(finished=False, last_played_at__isnull=False),
     )
 
 

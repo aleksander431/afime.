@@ -61,6 +61,28 @@ class PlaybackTests(TestCase):
         self.assertEqual(self.watch(4).context["viewing"]["episode"], 2)
         self.torrents.assert_not_called()
 
+    def test_next_episode_is_resumable_while_the_stream_is_still_loading(self):
+        token = self.watch().context["progress_token"]
+        self.assertEqual(self.save(token, position=300, ended=True).status_code, 204)
+        self.assertFalse(self.client.get(reverse("home")).context["recent"])
+
+        next_page = self.client.post(reverse("player-next"), {"token": token}, follow=True)
+        self.assertEqual(next_page.context["viewing"]["episode"], 2)
+        second_device = Client()
+        second_device.force_login(self.owner)
+        home = second_device.get(reverse("home"))
+        self.assertContains(home, "Серия 2 ·")
+        self.assertContains(home, "00:00")
+        record, = home.context["recent"]
+        self.assertEqual((record.number, record.position_seconds, record.last_file_index), (2, 0, 4))
+
+        resume_url = reverse("player-resume", args=[record.pk])
+        self.assertRedirects(second_device.post(resume_url), reverse("player-watch", args=[4]))
+        self.assertEqual(self.watch(4, client=second_device).context["resume_at"], 0)
+        stranger = Client()
+        stranger.force_login(self.other)
+        self.assertEqual(stranger.post(resume_url).status_code, 404)
+
     def test_failed_release_switch_can_restore_the_previous_file_and_position(self):
         new_hash = "b" * 40
         source = [{"title": "Другая раздача", "link": f"magnet:?xt=urn:btih:{new_hash}"}]
@@ -401,6 +423,7 @@ class PlaybackTests(TestCase):
             response = self.next_episode(token)
         self.assertFalse(EpisodeProgress.objects.filter(watched=True).exists())
         self.assertEqual(EpisodeProgress.objects.filter(finished=True).count(), 2)
+        self.assertFalse(self.client.get(reverse("home")).context["recent"])
         self.assertRedirects(
             response, reverse("anime-watch", args=[self.anime.pk]) + "?episode=3",
             fetch_redirect_response=False,

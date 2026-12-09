@@ -8,3 +8,4 @@ staticfiles/
 *.sqlite3
 backups
 releases
+dist

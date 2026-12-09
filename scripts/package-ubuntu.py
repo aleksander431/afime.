@@ -18,7 +18,8 @@ ARCHIVE_END = b"\n__AFIME_ARCHIVE_END__\n"
 FILES = (
     ".dockerignore", ".env.example", "compose.yaml", "Dockerfile", "jacred.Dockerfile",
     "torrserver.Dockerfile", "manage.py", "requirements.txt", "scripts/update-ubuntu.sh",
-    "scripts/rutracker_refresh.py", "scripts/jacred-cron-job.sh", "scripts/jacred-rutracker-1391.patch",
+    "scripts/configure-rutracker.sh", "scripts/rutracker_refresh.py", "scripts/jacred-cron-job.sh",
+    "scripts/jacred-rutracker-1391.patch",
     "scripts/torrserver-external-mka.patch", "scripts/torrserver-seek-recovery.patch",
 )
 

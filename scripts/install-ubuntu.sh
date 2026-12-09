@@ -7,7 +7,7 @@ usage() {
 
 По умолчанию afime устанавливается в ~/afime и доступен на 127.0.0.1:8000.
 --no-admin   Не открывать диалог создания администратора.
---rutracker  Запустить службы профиля RuTracker. Один раз настрой JacRed по README.
+--rutracker  Настроить RuTracker и запустить его фоновое обновление.
 EOF
 }
 
@@ -64,7 +64,7 @@ release="$root/releases/package-${archive_hash:0:16}"
 if [[ ! -d "$release" ]]; then
     mkdir -- "$staging/source"
     archive | tar -xzf - -C "$staging/source" --no-same-owner
-    for file in compose.yaml Dockerfile .env.example scripts/update-ubuntu.sh; do
+    for file in compose.yaml Dockerfile .env.example scripts/update-ubuntu.sh scripts/configure-rutracker.sh; do
         [[ -f "$staging/source/$file" ]] || fail "В архиве отсутствует $file."
     done
     mv -T -- "$staging/source" "$release"
@@ -124,7 +124,23 @@ fi
 
 compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" "${profile[@]}")
 "${compose[@]}" config --quiet
+if (( ${#profile[@]} )); then
+    echo 'Подготавливаем JacRed для RuTracker.'
+    "${compose[@]}" up -d --build --wait --wait-timeout 240 jacred flaresolverr
+    rutracker_config=$("${compose[@]}" exec -T jacred sh -s < "$release/scripts/configure-rutracker.sh")
+    case "$rutracker_config" in
+        restart) "${compose[@]}" restart jacred ;;
+        ready) ;;
+        custom) echo 'JacRed использует свой конфиг. Проверь настройки RuTracker в README.' ;;
+        *) fail 'Не удалось проверить настройки RuTracker в JacRed.' ;;
+    esac
+fi
 "${compose[@]}" up -d --build --wait --wait-timeout 240
+if (( ${#profile[@]} )); then
+    echo 'Сервис обновления RuTracker запущен. Его журнал доступен через Compose.'
+    printf '%q ' "${compose[@]}" logs --tail 30 rutracker-refresh
+    echo
+fi
 
 admin_status=$("${compose[@]}" exec -T web python manage.py shell -c \
     'from django.contrib.auth import get_user_model; print(int(get_user_model().objects.filter(is_superuser=True, is_active=True).exists()))')

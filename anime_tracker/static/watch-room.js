@@ -3,6 +3,10 @@
   if (!room) return;
   const status = document.querySelector("#room-status");
   const files = document.querySelector("#room-files");
+  const presence = document.querySelector("#room-presence");
+  const participants = presence.querySelector("ul");
+  const presenceStatus = presence.querySelector("span");
+  const csrfToken = room.querySelector(".room-source [name=csrfmiddlewaretoken]").value;
   const player = window.afimePlayer;
   let video;
   let controls;
@@ -16,6 +20,9 @@
   let selecting = false;
   let switching = false;
   let polling = false;
+  let visit;
+  let pollingVisit;
+  let renderedParticipants;
   let stopped = false;
   let loadingPlayback = false;
   let autoplayBlocked = false;
@@ -113,6 +120,7 @@
   function signedIn(response) {
     if (!response.redirected) return true;
     status.textContent = "Сессия закончилась. Обновите страницу и войдите снова.";
+    presence.hidden = true;
     stopped = true;
     return false;
   }
@@ -144,6 +152,57 @@
     } finally {
       polling = false;
     }
+  }
+
+  function showParticipants(names) {
+    const key = JSON.stringify(names);
+    if (key === renderedParticipants) return;
+    renderedParticipants = key;
+    const items = (names || []).map(name => {
+      const item = document.createElement("li");
+      item.textContent = name;
+      return item;
+    });
+    participants.replaceChildren(...items);
+    participants.hidden = !items.length;
+    presenceStatus.textContent = names ? "В комнате пока никого" : "Не удалось обновить список";
+    presenceStatus.hidden = Boolean(items.length);
+  }
+
+  function presenceData(action) {
+    return new URLSearchParams({ action, visit, csrfmiddlewaretoken: csrfToken });
+  }
+
+  async function pollPresence(action = "heartbeat") {
+    if (stopped || !visit || pollingVisit === visit) return;
+    const currentVisit = visit;
+    pollingVisit = currentVisit;
+    try {
+      const response = await roomRequest(presence.dataset.url, {
+        method: "POST", body: presenceData(action),
+      });
+      if (!response || visit !== currentVisit) return;
+      if (!response.ok) throw new Error("Room presence unavailable");
+      showParticipants(JSON.parse(response.body).participants);
+    } catch {
+      if (visit === currentVisit) showParticipants(null);
+    } finally {
+      if (pollingVisit === currentVisit) pollingVisit = undefined;
+    }
+  }
+
+  function enterRoom() {
+    visit = Array.from(crypto.getRandomValues(new Uint32Array(4)), word => word.toString(16).padStart(8, "0")).join("");
+    pollPresence("enter");
+  }
+
+  function leaveRoom() {
+    if (!visit) return;
+    const body = presenceData("leave");
+    visit = undefined;
+    const url = presence.dataset.url;
+    if (navigator.sendBeacon?.(url, body)) return;
+    fetch(url, { method: "POST", body, keepalive: true }).catch(() => {});
   }
 
   async function send(action, target) {
@@ -253,8 +312,17 @@
     selectFile(event.target, event.submitter);
   });
   bindVideo();
+  presence.hidden = false;
   poll();
+  enterRoom();
   loadFiles();
   setInterval(poll, 1000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+  setInterval(pollPresence, 10000);
+  window.addEventListener("pagehide", leaveRoom);
+  window.addEventListener("pageshow", event => { if (event.persisted) enterRoom(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    poll();
+    pollPresence();
+  });
 })();

@@ -1,6 +1,8 @@
 import json
 from datetime import timedelta
 from unittest.mock import patch
+from urllib.parse import urlencode
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
@@ -22,6 +24,7 @@ class WatchRoomTests(TestCase):
         self.room = reverse("watch-room")
         self.state = reverse("watch-room-state")
         self.command = reverse("watch-room-command")
+        self.presence = reverse("watch-room-presence")
         self.upstream = self.enterContext(patch("anime_tracker.media_services.opener.open"))
 
     def prepare_source(self, files=FILES):
@@ -172,6 +175,65 @@ class WatchRoomTests(TestCase):
         self.assertTrue(state["auto_next"])
         self.assertFalse(state["next_cancelled"])
         self.assertEqual(WatchRoom.objects.get().file_index, 4)
+
+    def test_participants_are_listed_once_and_expire_without_a_heartbeat(self):
+        first, second, friend = (uuid4().hex for _ in range(3))
+        start = timezone.now()
+        with patch("anime_tracker.watch_room.timezone.now", return_value=start):
+            self.assertEqual(self.send_presence(self.client, first), ["viewer-one"])
+            self.assertEqual(self.send_presence(self.client, second), ["viewer-one"])
+            self.assertEqual(self.send_presence(self.friend, friend), ["viewer-one", "viewer-two"])
+
+        with patch("anime_tracker.watch_room.timezone.now", return_value=start + timedelta(seconds=44)):
+            self.assertEqual(self.send_presence(self.client, first, "heartbeat"), ["viewer-one", "viewer-two"])
+        with patch("anime_tracker.watch_room.timezone.now", return_value=start + timedelta(seconds=45)):
+            self.assertEqual(self.send_presence(self.client, first, "heartbeat"), ["viewer-one"])
+            self.assertEqual(self.send_presence(self.friend, friend, "heartbeat"), ["viewer-one", "viewer-two"])
+        self.assertFalse(WatchRoom.objects.exists())
+
+    def send_presence(self, client, visit, action="enter"):
+        return client.post(self.presence, {"action": action, "visit": visit}).json()["participants"]
+
+    def test_leaving_is_immediate_and_only_closes_the_callers_visit(self):
+        first, second, friend = (uuid4().hex for _ in range(3))
+        self.send_presence(self.client, first)
+        self.send_presence(self.client, second)
+        self.send_presence(self.friend, friend)
+        self.assertEqual(self.friend.post(self.presence, {"action": "leave", "visit": first}).status_code, 204)
+        self.assertEqual(self.send_presence(self.friend, friend, "heartbeat"), ["viewer-one", "viewer-two"])
+
+        self.assertEqual(self.client.post(self.presence, {"action": "leave", "visit": first}).status_code, 204)
+        self.assertEqual(self.send_presence(self.friend, friend, "heartbeat"), ["viewer-one", "viewer-two"])
+        self.assertEqual(self.client.post(self.presence, {"action": "leave", "visit": second}).status_code, 204)
+        self.assertEqual(self.send_presence(self.friend, friend, "heartbeat"), ["viewer-two"])
+        self.assertEqual(self.send_presence(self.client, second, "heartbeat"), ["viewer-two"])
+        self.assertEqual(self.send_presence(self.client, uuid4().hex), ["viewer-one", "viewer-two"])
+
+    def test_leave_can_arrive_before_enter(self):
+        visit = uuid4().hex
+        self.assertEqual(self.client.post(self.presence, {"action": "leave", "visit": visit}).status_code, 204)
+        self.assertEqual(self.send_presence(self.client, visit), [])
+        self.assertEqual(self.send_presence(self.client, visit, "heartbeat"), [])
+
+    def test_presence_requires_login_and_a_csrf_protected_post(self):
+        self.assertEqual(Client().post(self.presence).status_code, 302)
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        self.assertEqual(client.get(self.presence).status_code, 405)
+        self.assertEqual(client.post(self.presence).status_code, 403)
+        page = client.get(self.room)
+        self.assertContains(page, "В комнате")
+        self.assertContains(page, f'data-url="{self.presence}"')
+        visit = uuid4().hex
+        fields = {"csrfmiddlewaretoken": client.cookies["csrftoken"].value, "visit": visit}
+        response = client.post(self.presence, {**fields, "action": "enter"})
+        self.assertEqual(response.json(), {"participants": ["viewer-one"]})
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        leave = client.post(
+            self.presence, urlencode({**fields, "action": "leave"}), content_type="application/x-www-form-urlencoded",
+        )
+        self.assertEqual(leave.status_code, 204)
+        self.assertEqual(client.post(self.presence, {**fields, "action": "unknown"}).status_code, 400)
 
     def test_room_requires_login_csrf_and_valid_commands(self):
         anonymous = Client()

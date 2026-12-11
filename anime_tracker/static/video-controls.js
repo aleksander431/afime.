@@ -19,6 +19,7 @@
   const personalNext = inRoom ? null : document.querySelector("[data-player-next]");
   let lastVolume = 1;
   let controlsTimer;
+  let playbackClickTimer;
   let dragging = false;
   let countdownTimer;
   let atEnd = false;
@@ -84,6 +85,7 @@
   });
   signal.addEventListener("abort", () => {
     clearTimeout(controlsTimer);
+    clearTimeout(playbackClickTimer);
     stopCountdown();
   }, { once: true });
 
@@ -136,6 +138,7 @@
   }
 
   toggle.addEventListener("click", () => {
+    clearTimeout(playbackClickTimer);
     if (inRoom) video.dispatchEvent(new Event("afime-toggle"));
     else if (video.paused) video.play().catch(() => {});
     else video.pause();
@@ -190,20 +193,31 @@
     else video.webkitEnterFullscreen?.();
   }
   fullscreen.addEventListener("click", toggleFullscreen);
+  const doubleTapDelay = 350;
+  const touchClickWindow = 450;
   let previousTap;
   let lastTouch = -Infinity;
+  video.addEventListener("click", event => {
+    const fromTouch = event.timeStamp - lastTouch < touchClickWindow;
+    if (event.button !== 0 || (fromTouch ? !previousTap : event.detail > 1)) return;
+    clearTimeout(playbackClickTimer);
+    // Give a second click time to turn the gesture into a fullscreen toggle.
+    playbackClickTimer = setTimeout(() => toggle.click(), fromTouch ? doubleTapDelay : 500);
+  });
   video.addEventListener("dblclick", event => {
     // Some browsers emit a mouse double-click after two touch taps.
-    if (event.timeStamp - lastTouch < 450) return;
+    if (event.timeStamp - lastTouch < touchClickWindow) return;
+    clearTimeout(playbackClickTimer);
     event.preventDefault();
     toggleFullscreen();
   });
   video.addEventListener("pointerup", event => {
     if (event.pointerType !== "touch" || !event.isPrimary) return;
     lastTouch = event.timeStamp;
-    if (previousTap && lastTouch - previousTap.time <= 350
+    if (previousTap && lastTouch - previousTap.time <= doubleTapDelay
         && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) <= 24) {
       previousTap = undefined;
+      clearTimeout(playbackClickTimer);
       toggleFullscreen();
     } else {
       previousTap = { time: lastTouch, x: event.clientX, y: event.clientY };

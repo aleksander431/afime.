@@ -65,6 +65,7 @@ urlpatterns = [
     path("player/mkv/<str:token>/<str:audio>/<path:asset>", mkv_player.hls, name="player-mkv-hls"),
     path("together/", watch_room.index, name="watch-room"),
     path("together/state/", watch_room.state, name="watch-room-state"),
+    path("together/presence/", watch_room.presence, name="watch-room-presence"),
     path("together/command/", watch_room.command, name="watch-room-command"),
     path("together/prepare/", watch_room.prepare, name="watch-room-prepare"),
     path("together/files/", watch_room.files, name="watch-room-files"),

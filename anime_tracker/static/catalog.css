@@ -363,6 +363,11 @@
 .watch-layout-setup .room-sidebar { width: min(100%, 35rem); }
 .watch-layout-setup .release-options { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); align-items: start; }
 .room-summary { color: var(--muted); margin-top: -.55rem; }
+.room-presence:not([hidden]), .room-presence ul:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; }
+.room-presence { margin-bottom: 1rem; font-size: .875rem; }
+.room-presence ul { min-width: 0; margin: 0; padding: 0; list-style: none; }
+.room-presence li { padding: .2rem .55rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); overflow-wrap: anywhere; }
+.room-presence span { color: var(--muted); }
 .room-sidebar { display: grid; gap: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .room-sidebar h2 { margin: 0; font-size: 1.15rem; }
 .room-sidebar form { display: grid; gap: .5rem; }

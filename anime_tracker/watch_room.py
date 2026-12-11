@@ -1,3 +1,4 @@
+from datetime import timedelta
 from time import time
 from uuid import uuid4
 
@@ -5,18 +6,20 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from . import media_services, mkv_player, playback, player
-from .models import WatchRoom
+from .models import WatchRoom, WatchRoomPresence
 
 
 ROOM_ID = 1
 CANDIDATE = "watch_room_candidate"
+PRESENCE_TIMEOUT = timedelta(seconds=45)
+VISIT_RETENTION = timedelta(minutes=5)
 
 
 class PlaybackCommand(forms.Form):
@@ -25,6 +28,11 @@ class PlaybackCommand(forms.Form):
     )])
     position = forms.FloatField(min_value=0, max_value=playback.MAX_SECONDS)
     revision = forms.IntegerField(min_value=0, max_value=2**63 - 1)
+
+
+class PresenceEvent(forms.Form):
+    action = forms.ChoiceField(choices=[(action, action) for action in ("enter", "heartbeat", "leave")])
+    visit = forms.UUIDField()
 
 
 def current_room():
@@ -72,6 +80,33 @@ def index(request):
 def state(request):
     room = current_room()
     return JsonResponse(room_state(room, timezone.now()))
+
+
+@never_cache
+@login_required
+@require_POST
+def presence(request):
+    form = PresenceEvent(request.POST)
+    if not form.is_valid():
+        return JsonResponse({"error": "Недопустимое событие комнаты."}, status=400)
+
+    action = form.cleaned_data["action"]
+    identity = {"user": request.user, "visit": form.cleaned_data["visit"]}
+    visits = WatchRoomPresence.objects
+    now = timezone.now()
+    if action == "leave":
+        # A queued heartbeat must not bring a closed tab back into the room.
+        visits.update_or_create(**identity, defaults={"last_seen": now, "has_left": True})
+        return HttpResponse(status=204)
+
+    if not visits.filter(**identity, has_left=False, last_seen__lt=now).update(last_seen=now):
+        visits.get_or_create(**identity, defaults={"last_seen": now})
+    if action == "enter":
+        visits.filter(last_seen__lt=now - VISIT_RETENTION).delete()
+
+    active = visits.filter(last_seen__gt=now - PRESENCE_TIMEOUT, has_left=False, user__is_active=True)
+    names = active.order_by("user__username").values_list("user__username", flat=True).distinct()
+    return JsonResponse({"participants": list(names)})
 
 
 @never_cache

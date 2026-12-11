@@ -85,8 +85,8 @@
   function selectSubtitle() {
     subtitle = Number(subtitleSelect.value);
     if (hls) {
+      if (hls.subtitleTrack !== subtitle) hls.subtitleTrack = subtitle;
       hls.subtitleDisplay = subtitle >= 0;
-      hls.subtitleTrack = subtitle;
     } else if (usingNative) {
       nativeTracks().forEach((track, index) => {
         track.mode = index === subtitle ? "showing" : "disabled";
@@ -171,6 +171,7 @@
     waitForVideo(retried ? "Восстанавливаем поток с выбранной позиции…" : starting, limits.start);
 
     video.onloadedmetadata = () => {
+      if (usingNative) showSubtitles(nativeTracks());
       if ((!useHls || usingNative) && position > 0) {
         video.currentTime = Number.isFinite(video.duration) ? Math.min(position, video.duration) : position;
       }
@@ -191,7 +192,12 @@
         manifestLoadPolicy: limits.manifest,
         fragLoadPolicy: limits.fragment,
       });
-      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_, data) => showSubtitles(data.subtitleTracks));
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
+        // Hls.js sets its initial selection and creates text tracks after this event.
+        queueMicrotask(() => {
+          if (source === current && !current.failed) showSubtitles(hls.subtitleTracks);
+        });
+      });
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (data.fatal) queueMicrotask(() => streamFailed(current));
       });

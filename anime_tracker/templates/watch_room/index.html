@@ -5,6 +5,11 @@
   <section class="player" id="watch-room" data-state-url="{% url 'watch-room-state' %}" data-media-revision="{{ room.media_revision|unlocalize }}">
     <h1>Смотрим вместе</h1>
     <p class="room-summary">Любой участник может выбрать видео, поставить его на паузу или перемотать для всех.</p>
+    <div class="room-presence" id="room-presence" data-url="{% url 'watch-room-presence' %}" aria-live="polite" hidden>
+      <strong>В комнате</strong>
+      <ul aria-label="Участники комнаты" hidden></ul>
+      <span>Загружаем список…</span>
+    </div>
     {% for message in messages %}<p class="catalog-notice" role="status">{{ message }}</p>{% endfor %}
     <div class="watch-layout {% if token %}watch-layout-playing{% else %}watch-layout-setup{% endif %}">
       {% if token %}

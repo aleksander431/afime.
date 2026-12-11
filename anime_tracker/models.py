@@ -347,6 +347,16 @@ class WatchRoom(models.Model):
     updated_at = models.DateTimeField(default=timezone.now)
 
 
+class WatchRoomPresence(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    visit = models.UUIDField()
+    last_seen = models.DateTimeField(db_index=True)
+    has_left = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "visit"], name="unique_watch_room_visit")]
+
+
 class SyncState(models.Model):
     name = models.CharField(max_length=40, primary_key=True)
     last_success_at = models.DateTimeField(null=True)

@@ -505,7 +505,7 @@ class PlayerTests(TestCase):
     def test_mkv_retry_routes_to_a_fresh_pipeline_for_the_same_file_and_audio(self):
         client, _ = self.prepare_player([{"id": 9, "path": "episode.mkv"}])
         watch = client.get("/player/watch/9/")
-        self.assertContains(watch, "Повторить загрузку")
+        self.assertContains(watch, "Повторить с этого места")
         token = watch.context["mkv"]
 
         def url(asset, attempt=0):

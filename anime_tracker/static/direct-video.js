@@ -4,7 +4,9 @@
   const retry = document.querySelector("#video-retry");
   const previous = document.querySelector("#player-previous-source");
   if (!video || !status || !retry) return;
-  const { signal } = window.afimePlayer;
+  const player = window.afimePlayer;
+  const { signal } = player;
+  const feedback = player.playbackFeedback(video, status, retry);
 
   let timer;
   let recovery;
@@ -17,43 +19,42 @@
     timer = undefined;
   }
 
-  function showStatus(text) {
-    status.textContent = text;
-    status.hidden = !text;
+  function waitForVideo(text, failure) {
+    if (signal.aborted || timer !== undefined || video.dataset.playbackState === "error") return;
+    feedback(recovery ? "reconnecting" : "loading", text);
+    timer = setTimeout(() => onFailure(true, failure), 32000);
   }
 
-  function waitForVideo(text) {
-    if (signal.aborted || timer !== undefined) return;
-    showStatus(text);
-    timer = setTimeout(() => onFailure(true), 32000);
-  }
-
-  function reloadVideo() {
+  function reloadVideo(position = recovery?.position ?? video.currentTime, resume = recovery?.resume ?? wantsPlay) {
     clearWait();
-    recovery ??= { position: video.currentTime, resume: wantsPlay };
+    recovery = { position, resume };
     stablePosition = undefined;
     retried = true;
-    retry.hidden = true;
     if (previous) previous.hidden = true;
     video.dataset.reloading = "true";
+    feedback("reconnecting", "Восстанавливаем видео с выбранной позиции…");
     video.load();
-    waitForVideo("Восстанавливаем видео с выбранной позиции…");
+    waitForVideo("Восстанавливаем видео с выбранной позиции…", "TorrServer не отдал видео с выбранной позиции.");
   }
 
-  function onFailure(canRetry) {
+  function onFailure(canRetry, reason) {
     clearWait();
+    recovery ??= { position: video.currentTime, resume: wantsPlay };
     if (canRetry && !retried) {
       reloadVideo();
       return;
     }
-    showStatus("Видео не загрузилось. Повторите загрузку или выберите другой файл.");
-    retry.hidden = false;
+    feedback("error", reason);
     if (previous) previous.hidden = false;
   }
 
   function onError() {
     const code = video.error?.code;
-    if (code) onFailure(code === MediaError.MEDIA_ERR_NETWORK || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED);
+    if (!code) return;
+    const failure = code === MediaError.MEDIA_ERR_DECODE
+      ? "Браузер не смог декодировать видео. Попробуйте другой файл."
+      : "Браузер не смог получить или открыть видео от TorrServer.";
+    onFailure(code === MediaError.MEDIA_ERR_NETWORK || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED, failure);
   }
 
   function onReady() {
@@ -62,14 +63,17 @@
     const saved = recovery;
     recovery = undefined;
     delete video.dataset.reloading;
-    retry.hidden = true;
-    showStatus("");
+    feedback("ready");
     if (saved?.resume && !video.hasAttribute("data-room-player")) video.play().catch(() => {});
   }
 
   video.addEventListener("loadedmetadata", () => {
-    if (!recovery?.position) return;
-    video.currentTime = Math.min(recovery.position, Number.isFinite(video.duration) ? video.duration : Infinity);
+    if (recovery?.position) {
+      video.currentTime = Math.min(recovery.position, Number.isFinite(video.duration) ? video.duration : Infinity);
+    } else if (!recovery && video.paused) {
+      clearWait();
+      feedback("ready");
+    }
   });
   video.addEventListener("play", () => { wantsPlay = true; });
   video.addEventListener("pause", () => {
@@ -77,7 +81,7 @@
       wantsPlay = false;
       if (!video.seeking) {
         clearWait();
-        if (retry.hidden) showStatus("");
+        if (video.dataset.playbackState !== "error") feedback("ready");
       }
     }
   });
@@ -87,7 +91,8 @@
     stablePosition = undefined;
     if (cause.type === "seeking") clearWait();
     if (!video.paused || video.seeking) {
-      waitForVideo(video.seeking ? "Ждём данные для выбранной позиции…" : "Ждём данные от TorrServer…");
+      if (video.seeking) waitForVideo("Ждём данные для выбранной позиции…", "TorrServer не отдал данные после перемотки.");
+      else waitForVideo("Ждём данные видео от TorrServer…", "TorrServer не отдал следующую часть видео.");
     }
   });
   video.addEventListener("timeupdate", () => {
@@ -95,8 +100,12 @@
     stablePosition ??= video.currentTime;
     if (video.currentTime - stablePosition >= 3) retried = false;
   });
-  retry.addEventListener("click", reloadVideo);
+  retry.addEventListener("click", () => reloadVideo());
+  video.addEventListener("afime-retry", event => reloadVideo(event.detail.position, event.detail.resume));
   window.addEventListener("pagehide", clearWait, { signal });
   signal.addEventListener("abort", clearWait, { once: true });
-  onError();
+  if (video.error) onError();
+  else if (video.readyState < 1) {
+    waitForVideo("Ждём первые данные видео от TorrServer…", "TorrServer не отдал первые данные видео.");
+  }
 })();

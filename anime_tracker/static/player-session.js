@@ -99,6 +99,13 @@
     openNext(link.href);
   });
   document.addEventListener("submit", event => {
+    if (event.target.matches("form[data-share-video]")) {
+      const video = theater.querySelector("video");
+      if (video.readyState >= 1 && Number.isFinite(video.currentTime) && !video.dataset.reloading) {
+        event.target.elements.position.value = String(video.currentTime);
+      }
+      return;
+    }
     if (!event.target.matches("form[data-player-next]")) return;
     event.preventDefault();
     openNext(event.target.action, { method: "POST", body: new FormData(event.target, event.submitter) });

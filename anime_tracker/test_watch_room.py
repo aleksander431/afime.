@@ -9,6 +9,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from . import media_services
 from .models import EpisodeProgress, WatchRoom
 from .test_player import FILES, INFO_HASH, MAGNET, UpstreamResponse, json_response
 
@@ -176,6 +177,46 @@ class WatchRoomTests(TestCase):
         self.assertFalse(state["next_cancelled"])
         self.assertEqual(WatchRoom.objects.get().file_index, 4)
 
+    def test_share_opens_the_selected_file_and_position_with_external_audio(self):
+        stats = FILES + [{"id": 7, "path": "Season/03.mkv"}, {"id": 8, "path": "Season/03.AniLibria.mka"}]
+        session = self.client.session
+        session["torrent"] = {"hash": INFO_HASH, "files": media_services.video_files(stats),
+                              "audio_files": media_services.mka_files(stats)}
+        session.save()
+        page = self.client.get(reverse("player-watch", args=[7]))
+        self.assertContains(page, "data-share-video")
+        share = reverse("watch-room-share")
+        data = {"token": page.context["token"], "mkv": page.context["mkv"], "position": "72.5"}
+        self.assertEqual(self.friend.post(share, data).status_code, 404)
+        self.assertRedirects(self.client.post(share, data), self.room)
+        room = WatchRoom.objects.get()
+        self.assertEqual((room.info_hash, room.file_index, room.position, room.paused), (INFO_HASH, 7, 72.5, True))
+        self.assertEqual([track["id"] for track in room.external_audio], ["mka-8"])
+        self.assertContains(self.friend.get(self.room), "Догнать комнату")
+        self.assertRedirects(self.client.post(share, {**data, "position": "0"}), self.room)
+        room.refresh_from_db()
+        self.assertEqual((room.media_revision, room.position), (1, 72.5))
+        self.upstream.assert_not_called()
+
+    def test_sharing_a_different_file_requires_confirmation_of_current_room_video(self):
+        session = self.client.session
+        session["torrent"] = {"hash": INFO_HASH, "files": media_services.video_files(FILES)}
+        session.save()
+        page = self.client.get(reverse("player-watch", args=[4]))
+        room = WatchRoom.objects.create(pk=1, info_hash=INFO_HASH, file_index=1, file_name="01.mp4",
+                                        content_type="video/mp4", media_revision=2, revision=2)
+        share = reverse("watch-room-share")
+        data = {"token": page.context["token"], "position": "30"}
+        confirm = self.client.post(share, data)
+        self.assertContains(confirm, 'name="replace_revision" value="2"')
+        WatchRoom.objects.filter(pk=room.pk).update(media_revision=3, revision=3)
+        stale = self.client.post(share, {**data, "replace_revision": "2"})
+        self.assertContains(stale, "Видео в комнате уже сменилось.")
+        self.assertEqual(WatchRoom.objects.get().file_index, 1)
+        self.assertRedirects(self.client.post(share, {**data, "replace_revision": "3"}), self.room)
+        room.refresh_from_db()
+        self.assertEqual((room.file_index, room.media_revision, room.position), (4, 4, 30))
+
     def test_participants_are_listed_once_and_expire_without_a_heartbeat(self):
         first, second, friend = (uuid4().hex for _ in range(3))
         start = timezone.now()
@@ -215,6 +256,18 @@ class WatchRoomTests(TestCase):
         self.assertEqual(self.send_presence(self.client, visit), [])
         self.assertEqual(self.send_presence(self.client, visit, "heartbeat"), [])
 
+    def test_participant_activity_uses_the_most_active_open_tab(self):
+        watching, buffering = (uuid4().hex for _ in range(2))
+        self.client.post(self.presence, {"action": "enter", "visit": watching, "status": "watching"})
+        self.client.post(self.presence, {"action": "enter", "visit": buffering, "status": "loading"})
+        guest = {"action": "heartbeat", "visit": uuid4().hex, "status": "reconnecting"}
+        self.assertEqual(self.friend.post(self.presence, guest).json()["activity"], {
+            "viewer-one": "Смотрит", "viewer-two": "Переподключается",
+        })
+        self.client.post(self.presence, {"action": "leave", "visit": watching})
+        self.assertEqual(self.friend.post(self.presence, guest).json()["activity"]["viewer-one"], "Загрузка")
+        self.assertEqual(self.friend.post(self.presence, {**guest, "status": "invalid"}).status_code, 400)
+
     def test_presence_requires_login_and_a_csrf_protected_post(self):
         self.assertEqual(Client().post(self.presence).status_code, 302)
         client = Client(enforce_csrf_checks=True)
@@ -227,7 +280,7 @@ class WatchRoomTests(TestCase):
         visit = uuid4().hex
         fields = {"csrfmiddlewaretoken": client.cookies["csrftoken"].value, "visit": visit}
         response = client.post(self.presence, {**fields, "action": "enter"})
-        self.assertEqual(response.json(), {"participants": ["viewer-one"]})
+        self.assertEqual(response.json(), {"participants": ["viewer-one"], "activity": {"viewer-one": "В комнате"}})
         self.assertIn("no-store", response.headers["Cache-Control"])
         leave = client.post(
             self.presence, urlencode({**fields, "action": "leave"}), content_type="application/x-www-form-urlencoded",

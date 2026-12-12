@@ -10,6 +10,7 @@
   const previousSource = document.querySelector("#player-previous-source");
   const player = window.afimePlayer;
   const { signal } = player;
+  const feedback = player.playbackFeedback(video, status, retryButton);
   const trackKey = video.dataset.trackScope ? `tracks.${video.dataset.trackScope}` : "";
   const preferences = (trackKey && player.preference(trackKey)) || {};
   const nativeTracks = () => Array.from(video.textTracks).filter(
@@ -26,6 +27,7 @@
   let source;
   let attempt = 0;
   let waitTimer;
+  let trackRequest;
   const loadPolicy = (firstByte, total) => ({
     default: {
       maxTimeToFirstByteMs: firstByte,
@@ -70,14 +72,8 @@
     return -1;
   }
 
-  function message(text) {
-    status.textContent = text;
-    status.hidden = !text;
-  }
-
   function showFailure(text) {
-    message(text);
-    retryButton.hidden = false;
+    feedback("error", text);
     directButton.hidden = false;
     if (previousSource) previousSource.hidden = false;
   }
@@ -124,30 +120,30 @@
     waitTimer = undefined;
   }
 
-  function waitForVideo(text, timeout) {
-    if (!source || source.failed || waitTimer !== undefined) return;
-    message(text);
+  function waitForVideo(text, failure, timeout) {
+    if (!source || source.failed) return;
     const current = source;
-    waitTimer = setTimeout(() => streamFailed(current), timeout);
+    current.failure = failure;
+    if (current.recovering) feedback("reconnecting", `Восстанавливаем видео с выбранной позиции. ${text}`);
+    else feedback("loading", text);
+    waitTimer ??= setTimeout(() => streamFailed(current), timeout);
   }
 
-  function streamFailed(current) {
+  function streamFailed(current, reason) {
     if (!current || source !== current || current.failed) return;
     const { position, resume } = currentPlayback();
     if (current.useHls && !current.retried) {
-      playSource(position, resume, true, true);
+      playSource(position, resume, true, { retried: true, recovering: true });
       return;
     }
     Object.assign(current, { failed: true, position, resume });
     stopWaiting();
     hls?.stopLoad();
-    showFailure(current.external
-      ? "Не удалось загрузить внешнюю озвучку. Повторите загрузку или выберите другую звуковую дорожку."
-      : "Видео не загрузилось. Повторите загрузку или выберите другой файл.");
+    showFailure(reason || current.failure || "Видео не загрузилось.");
     directButton.hidden = !current.useHls;
   }
 
-  function playSource(position, resume, useHls, retried = false) {
+  function playSource(position, resume, useHls, { retried = false, recovering = false } = {}) {
     stopWaiting();
     source = undefined;
     video.dataset.reloading = "true";
@@ -160,15 +156,19 @@
     video.load();
     const external = useHls && audioSelect.value.startsWith("mka-");
     const limits = external ? timing.mka : timing.mkv;
-    const current = { position, resume, useHls, external, limits, retried, ready: false, failed: false };
+    const current = { position, resume, useHls, external, limits, retried, recovering, ready: false, failed: false };
     source = current;
     usingNative = useHls && !window.Hls?.isSupported();
     subtitleSelect.parentElement.hidden = true;
-    retryButton.hidden = true;
     directButton.hidden = true;
     if (previousSource) previousSource.hidden = true;
-    const starting = external ? "Подготавливаем видео и внешнюю озвучку…" : "Подготовка видео…";
-    waitForVideo(retried ? "Восстанавливаем поток с выбранной позиции…" : starting, limits.start);
+    if (external) {
+      waitForVideo("Готовим поток с внешней озвучкой MKA…", "Не удалось подготовить поток с внешней озвучкой MKA.", limits.start);
+    } else if (useHls) {
+      waitForVideo("Готовим поток MKV…", "TorrServer не смог подготовить поток MKV.", limits.start);
+    } else {
+      waitForVideo("Ждём исходное видео от TorrServer…", "Браузер не смог получить или открыть исходное видео.", limits.start);
+    }
 
     video.onloadedmetadata = () => {
       if (usingNative) showSubtitles(nativeTracks());
@@ -198,8 +198,15 @@
           if (source === current && !current.failed) showSubtitles(hls.subtitleTracks);
         });
       });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (source === current && !current.ready) {
+          waitForVideo("Ждём первый фрагмент видео от TorrServer…", "TorrServer не отдал первый фрагмент видео.", limits.start);
+        }
+      });
       hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal) queueMicrotask(() => streamFailed(current));
+        if (!data.fatal) return;
+        const reason = data.type === Hls.ErrorTypes.MEDIA_ERROR ? "Браузер не смог обработать поток видео." : "";
+        queueMicrotask(() => streamFailed(current, reason));
       });
       hls.loadSource(url);
       hls.attachMedia(video);
@@ -211,11 +218,12 @@
   function videoReady() {
     if (!source || source.failed || video.seeking || (video.readyState < 3 && !video.ended)) return;
     source.ready = true;
+    source.recovering = false;
     source.seekPosition = undefined;
     source.recoveredAt ??= video.currentTime;
     delete video.dataset.reloading;
     stopWaiting();
-    message("");
+    feedback("ready");
   }
 
   audioSelect.addEventListener("change", () => {
@@ -240,8 +248,16 @@
     }
   });
   retryButton.addEventListener("click", () => {
+    if (!source) {
+      loadTracks();
+      return;
+    }
     const { position, resume } = currentPlayback();
-    playSource(position, resume, source?.useHls ?? true);
+    playSource(position, resume, source.useHls, { recovering: true });
+  });
+  video.addEventListener("afime-retry", event => {
+    if (source) playSource(event.detail.position, event.detail.resume, source.useHls, { recovering: true });
+    else loadTracks();
   });
   directButton.addEventListener("click", () => {
     audioSelect.parentElement.hidden = true;
@@ -249,7 +265,9 @@
     playSource(position, resume, false);
   });
   video.addEventListener("error", () => {
-    if (video.error) streamFailed(source);
+    if (!video.error) return;
+    const reason = video.error.code === MediaError.MEDIA_ERR_DECODE ? "Браузер не смог декодировать видео." : "";
+    streamFailed(source, reason);
   });
   for (const event of ["playing", "canplay", "seeked"]) video.addEventListener(event, videoReady);
   video.addEventListener("seeking", () => {
@@ -257,7 +275,8 @@
     source.seekPosition = video.currentTime;
     source.recoveredAt = undefined;
     stopWaiting();
-    waitForVideo(source.external ? "Готовим видео и озвучку для выбранной позиции…" : "Загружаем выбранный момент…", source.limits.wait);
+    const text = source.external ? "Готовим видео и внешнюю озвучку для выбранной позиции…" : "Ждём данные после перемотки…";
+    waitForVideo(text, "TorrServer не отдал данные после перемотки.", source.limits.wait);
   });
   video.addEventListener("timeupdate", () => {
     if (!source?.retried || !source.ready || source.failed || video.seeking || video.paused) return;
@@ -265,13 +284,15 @@
   });
   for (const event of ["waiting", "stalled"]) {
     video.addEventListener(event, () => {
-      if (source && (!video.paused || video.seeking)) waitForVideo("Ждём данные от TorrServer…", source.limits.wait);
+      if (source?.ready && !video.paused && !video.seeking && waitTimer === undefined) {
+        waitForVideo("Ждём следующую часть видео от TorrServer…", "TorrServer не отдал следующую часть видео.", source.limits.wait);
+      }
     });
   }
   video.addEventListener("pause", () => {
     if (source?.ready && !video.seeking && !source.failed) {
       stopWaiting();
-      message("");
+      feedback("ready");
     }
   });
   video.textTracks.addEventListener("addtrack", () => {
@@ -279,6 +300,7 @@
   });
   function dispose() {
     stopWaiting();
+    trackRequest?.abort();
     source = undefined;
     hls?.destroy();
   }
@@ -290,10 +312,17 @@
       showFailure("Этот браузер не поддерживает переключение дорожек MKV.");
       return;
     }
+    trackRequest?.abort();
+    const controller = new AbortController();
+    trackRequest = controller;
+    feedback("loading", "Читаем дорожки MKV…");
     try {
-      const response = await fetch(video.dataset.tracks, { signal });
+      const response = await fetch(video.dataset.tracks, {
+        signal: AbortSignal.any([signal, controller.signal, AbortSignal.timeout(40000)]),
+      });
       if (!response.ok) throw new Error();
       const { audio } = await response.json();
+      if (signal.aborted || controller.signal.aborted) return;
       audioTracks = audio;
       audio.forEach((track, index) => {
         const name = [track.title, languageName(track.language)].filter(Boolean).join(" · ");
@@ -306,7 +335,7 @@
       if (preferred) audioSelect.value = preferred.id;
       playSource(Number(video.dataset.resumeAt), false, true);
     } catch {
-      if (signal.aborted) return;
+      if (signal.aborted || controller.signal.aborted) return;
       audioSelect.add(new Option("По умолчанию", 0));
       playSource(Number(video.dataset.resumeAt), false, true);
     }

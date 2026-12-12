@@ -68,6 +68,7 @@ urlpatterns = [
     path("together/presence/", watch_room.presence, name="watch-room-presence"),
     path("together/command/", watch_room.command, name="watch-room-command"),
     path("together/prepare/", watch_room.prepare, name="watch-room-prepare"),
+    path("together/share/", watch_room.share, name="watch-room-share"),
     path("together/files/", watch_room.files, name="watch-room-files"),
     path("together/select/", watch_room.select_file, name="watch-room-select"),
 ]

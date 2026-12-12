@@ -20,6 +20,7 @@ ROOM_ID = 1
 CANDIDATE = "watch_room_candidate"
 PRESENCE_TIMEOUT = timedelta(seconds=45)
 VISIT_RETENTION = timedelta(minutes=5)
+STATUS_PRIORITY = {status: index for index, status in enumerate(WatchRoomPresence.Status.values)}
 
 
 class PlaybackCommand(forms.Form):
@@ -33,6 +34,14 @@ class PlaybackCommand(forms.Form):
 class PresenceEvent(forms.Form):
     action = forms.ChoiceField(choices=[(action, action) for action in ("enter", "heartbeat", "leave")])
     visit = forms.UUIDField()
+    status = forms.ChoiceField(choices=WatchRoomPresence.Status.choices, required=False)
+
+
+class ShareVideo(forms.Form):
+    token = forms.CharField()
+    mkv = forms.CharField(required=False)
+    position = forms.FloatField(min_value=0, max_value=playback.MAX_SECONDS)
+    replace_revision = forms.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
 
 
 def current_room():
@@ -55,6 +64,20 @@ def room_state(room, now):
         "auto_next": room.auto_next,
         "next_cancelled": bool(room.media_revision and room.cancelled_next_media == room.media_revision),
     }
+
+
+def set_room_video(room, info_hash, index, file, external_audio, *, position=0, paused=True):
+    room.info_hash = info_hash
+    room.file_index = index
+    room.file_name = file["name"]
+    room.content_type = file["type"]
+    room.external_audio = external_audio
+    room.position = position
+    room.paused = paused
+    room.revision += 1
+    room.media_revision = room.revision
+    room.updated_at = timezone.now()
+    room.save()
 
 
 @never_cache
@@ -99,14 +122,19 @@ def presence(request):
         visits.update_or_create(**identity, defaults={"last_seen": now, "has_left": True})
         return HttpResponse(status=204)
 
-    if not visits.filter(**identity, has_left=False, last_seen__lt=now).update(last_seen=now):
-        visits.get_or_create(**identity, defaults={"last_seen": now})
+    presence = {"last_seen": now, "status": form.cleaned_data["status"] or WatchRoomPresence.Status.PRESENT}
+    if not visits.filter(**identity, has_left=False, last_seen__lt=now).update(**presence):
+        visits.get_or_create(**identity, defaults=presence)
     if action == "enter":
         visits.filter(last_seen__lt=now - VISIT_RETENTION).delete()
 
     active = visits.filter(last_seen__gt=now - PRESENCE_TIMEOUT, has_left=False, user__is_active=True)
-    names = active.order_by("user__username").values_list("user__username", flat=True).distinct()
-    return JsonResponse({"participants": list(names)})
+    participants = {}
+    for name, status in active.order_by("user__username").values_list("user__username", "status").distinct():
+        if name not in participants or STATUS_PRIORITY[status] < STATUS_PRIORITY[participants[name]]:
+            participants[name] = status
+    activity = {name: WatchRoomPresence.Status(status).label for name, status in participants.items()}
+    return JsonResponse({"participants": list(participants), "activity": activity})
 
 
 @never_cache
@@ -159,6 +187,37 @@ def prepare(request):
         "id": uuid4().hex, "hash": info_hash, "deadline": time() + 45,
         "restoring": info_hash == current_room().info_hash,
     }
+    return redirect("watch-room")
+
+
+@never_cache
+@login_required
+@require_POST
+def share(request):
+    form = ShareVideo(request.POST)
+    if not form.is_valid():
+        raise Http404
+    data = form.cleaned_data
+    info_hash, index, name, content_type = player.load_stream_token(request, data["token"])
+    external_audio = []
+    if content_type == "video/x-matroska" and data["mkv"]:
+        mkv_hash, mkv_index, _, external_audio = mkv_player.load_token(request, data["mkv"])
+        if (mkv_hash, mkv_index) != (info_hash, index):
+            raise Http404
+
+    with transaction.atomic():
+        room, _ = WatchRoom.objects.select_for_update().get_or_create(pk=ROOM_ID)
+        if (room.info_hash, room.file_index) != (info_hash, index):
+            if room.media_revision and data["replace_revision"] != room.media_revision:
+                return render(request, "watch_room/share.html", {
+                    "room": room, "name": name, "video": data,
+                    "room_changed": data["replace_revision"] is not None,
+                })
+            set_room_video(
+                room, info_hash, index, {"name": name, "type": content_type}, external_audio,
+                position=data["position"],
+            )
+    request.session.pop(CANDIDATE, None)
     return redirect("watch-room")
 
 
@@ -250,16 +309,6 @@ def select_file(request):
         if room.info_hash == info_hash and room.file_index == index:
             request.session.pop(CANDIDATE, None)
             return redirect("watch-room")
-        room.info_hash = info_hash
-        room.file_index = index
-        room.file_name = file["name"]
-        room.content_type = file["type"]
-        room.external_audio = external_audio
-        room.position = 0
-        room.paused = not start_next
-        room.revision += 1
-        room.media_revision = room.revision
-        room.updated_at = timezone.now()
-        room.save()
+        set_room_video(room, info_hash, index, file, external_audio, paused=not start_next)
     request.session.pop(CANDIDATE, None)
     return redirect("watch-room")

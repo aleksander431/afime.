@@ -12,6 +12,7 @@
   let controls;
   let seek;
   let reconnect;
+  let catchUpButton;
   let pageMedia = Number(room.dataset.mediaRevision);
   let snapshot;
   let sampledAt = 0;
@@ -22,8 +23,11 @@
   let polling = false;
   let visit;
   let pollingVisit;
+  let presenceTimer;
+  let reportedActivity;
   let renderedParticipants;
   let stopped = false;
+  let connectionLost = false;
   let loadingPlayback = false;
   let autoplayBlocked = false;
   let alignedRevision;
@@ -38,10 +42,24 @@
     autoplayBlocked = false;
     reconnect.hidden = true;
     applyState();
+    schedulePresence();
+  }
+
+  function catchUp() {
+    if (!snapshot || switching || stopped) return;
+    alignedRevision = undefined;
+    if (video.dataset.playbackState === "error") {
+      video.dispatchEvent(new CustomEvent("afime-retry", {
+        detail: { position: position(), resume: !snapshot.paused },
+      }));
+    }
+    reconnectPlayback();
+    poll();
   }
 
   function applyState() {
     if (!video || !snapshot) return;
+    catchUpButton.disabled = false;
     const target = position();
     const duration = video.duration;
     const hasDuration = Number.isFinite(duration) && duration > 0;
@@ -55,7 +73,7 @@
         nextCancelled: snapshot.next_cancelled,
       },
     }));
-    if (video.readyState < 1 || video.dataset.reloading) return;
+    if (video.readyState < 1 || video.dataset.reloading || video.dataset.playbackState === "error") return;
     const now = performance.now();
     const newCommand = alignedRevision !== snapshot.revision;
     const canCorrect = !paused && !video.seeking && video.readyState >= 3 && now >= nextCorrectionAt;
@@ -74,6 +92,7 @@
         if (error.name === "NotAllowedError") {
           autoplayBlocked = true;
           reconnect.hidden = false;
+          schedulePresence();
         }
       }).finally(() => { loadingPlayback = false; });
     }
@@ -90,6 +109,7 @@
         return;
       }
       switching = true;
+      schedulePresence();
       player.message("Открываем видео комнаты…");
       try {
         const response = await fetch(location.href, { signal: AbortSignal.timeout(8000) });
@@ -109,12 +129,14 @@
         if (pageMedia !== value.media_revision) return;
       } finally {
         switching = false;
+        schedulePresence();
       }
     }
     snapshot = value;
     lastRequestedAt = requestedAt;
     sampledAt = (requestedAt + performance.now()) / 2;
     applyState();
+    schedulePresence();
   }
 
   function signedIn(response) {
@@ -145,22 +167,35 @@
       const response = await roomRequest(room.dataset.stateUrl);
       if (!response) return;
       if (!response.ok) throw new Error("Room state unavailable");
+      if (connectionLost) {
+        connectionLost = false;
+        schedulePresence();
+      }
       status.textContent = "";
       await acceptState(JSON.parse(response.body), requestedAt);
     } catch {
+      if (!connectionLost) {
+        connectionLost = true;
+        schedulePresence();
+      }
       status.textContent = "Связь с комнатой прервалась. Повторяем подключение…";
     } finally {
       polling = false;
     }
   }
 
-  function showParticipants(names) {
-    const key = JSON.stringify(names);
+  function showParticipants(names, activity = {}) {
+    const key = JSON.stringify([names, activity]);
     if (key === renderedParticipants) return;
     renderedParticipants = key;
     const items = (names || []).map(name => {
       const item = document.createElement("li");
       item.textContent = name;
+      if (Object.hasOwn(activity, name)) {
+        const label = document.createElement("small");
+        label.textContent = activity[name];
+        item.append(label);
+      }
       return item;
     });
     participants.replaceChildren(...items);
@@ -169,29 +204,51 @@
     presenceStatus.hidden = Boolean(items.length);
   }
 
-  function presenceData(action) {
-    return new URLSearchParams({ action, visit, csrfmiddlewaretoken: csrfToken });
+  function roomActivity() {
+    if (connectionLost || switching || autoplayBlocked) return "reconnecting";
+    if (!video) return "present";
+    const state = video.dataset.playbackState;
+    if (state === "reconnecting" || state === "error") return state;
+    if (!snapshot || state === "loading" || video.seeking || video.readyState < 2) return "loading";
+    return video.paused ? "paused" : "watching";
+  }
+
+  function schedulePresence() {
+    if (!visit || stopped || reportedActivity === roomActivity() || presenceTimer !== undefined) return;
+    presenceTimer = setTimeout(() => {
+      presenceTimer = undefined;
+      if (reportedActivity !== roomActivity()) pollPresence();
+    }, 500);
+  }
+
+  function presenceData(action, activity = "") {
+    return new URLSearchParams({ action, visit, status: activity, csrfmiddlewaretoken: csrfToken });
   }
 
   async function pollPresence(action = "heartbeat") {
     if (stopped || !visit || pollingVisit === visit) return;
     const currentVisit = visit;
     pollingVisit = currentVisit;
+    const activity = roomActivity();
     try {
       const response = await roomRequest(presence.dataset.url, {
-        method: "POST", body: presenceData(action),
+        method: "POST", body: presenceData(action, activity),
       });
       if (!response || visit !== currentVisit) return;
       if (!response.ok) throw new Error("Room presence unavailable");
-      showParticipants(JSON.parse(response.body).participants);
+      const data = JSON.parse(response.body);
+      reportedActivity = activity;
+      showParticipants(data.participants, data.activity);
     } catch {
       if (visit === currentVisit) showParticipants(null);
     } finally {
       if (pollingVisit === currentVisit) pollingVisit = undefined;
     }
+    if (reportedActivity === activity) schedulePresence();
   }
 
   function enterRoom() {
+    reportedActivity = undefined;
     visit = Array.from(crypto.getRandomValues(new Uint32Array(4)), word => word.toString(16).padStart(8, "0")).join("");
     pollPresence("enter");
   }
@@ -200,6 +257,8 @@
     if (!visit) return;
     const body = presenceData("leave");
     visit = undefined;
+    clearTimeout(presenceTimer);
+    presenceTimer = undefined;
     const url = presence.dataset.url;
     if (navigator.sendBeacon?.(url, body)) return;
     fetch(url, { method: "POST", body, keepalive: true }).catch(() => {});
@@ -276,6 +335,7 @@
     controls = room.querySelector("#video-controls");
     seek = room.querySelector("#video-seek");
     reconnect = room.querySelector("#room-reconnect");
+    catchUpButton = room.querySelector("#room-catch-up");
     loadingPlayback = false;
     autoplayBlocked = false;
     alignedRevision = undefined;
@@ -302,8 +362,12 @@
       if (submitter) selectFile(submitter.form, submitter, event.detail);
     });
     reconnect.addEventListener("click", reconnectPlayback);
+    catchUpButton.addEventListener("click", catchUp);
     video.addEventListener("emptied", () => { alignedRevision = undefined; });
     for (const event of ["loadedmetadata", "canplay", "durationchange"]) video.addEventListener(event, applyState);
+    for (const event of ["afime-playback-state", "play", "pause", "ended", "canplay", "seeking", "seeked"]) {
+      video.addEventListener(event, schedulePresence);
+    }
   }
 
   files.addEventListener("submit", event => {

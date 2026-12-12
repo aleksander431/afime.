@@ -1,0 +1,24 @@
+{% extends "catalog/base.html" %}
+{% load l10n %}
+{% block title %}Смотрим вместе · afime{% endblock %}
+{% block content %}
+  <section class="watch-layout-setup">
+    <h1>Смотрим вместе</h1>
+    <div class="room-sidebar">
+      {% if room_changed %}<p role="status">Видео в комнате уже сменилось.</p>{% endif %}
+      <p>Сейчас в комнате <strong>{{ room.file_name }}</strong>.</p>
+      <p>Открыть <strong>{{ name }}</strong> для всех?</p>
+      <form method="post" action="{% url 'watch-room-share' %}">
+        {% csrf_token %}
+        <input type="hidden" name="token" value="{{ video.token }}">
+        {% if video.mkv %}<input type="hidden" name="mkv" value="{{ video.mkv }}">{% endif %}
+        <input type="hidden" name="position" value="{{ video.position|unlocalize }}">
+        <input type="hidden" name="replace_revision" value="{{ room.media_revision|unlocalize }}">
+        <div class="room-file-actions">
+          <button type="submit">Открыть для всех</button>
+          <a class="catalog-button room-file-choice" href="{% url 'watch-room' %}">Войти в комнату</a>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

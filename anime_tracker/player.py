@@ -17,6 +17,7 @@ from .shikimori import positive_id
 
 
 MAX_MAGNET_LENGTH = 8192
+STREAM_TOKEN_AGE = 12 * 60 * 60
 
 
 def stream_salt(request):
@@ -25,6 +26,13 @@ def stream_salt(request):
 
 def stream_token(request, info_hash, index, name, content_type):
     return signing.dumps([info_hash, index, name, content_type], salt=stream_salt(request))
+
+
+def load_stream_token(request, token):
+    try:
+        return signing.loads(token, salt=stream_salt(request), max_age=STREAM_TOKEN_AGE)
+    except signing.BadSignature as error:
+        raise Http404 from error
 
 
 def manual_release(link):
@@ -543,12 +551,7 @@ def resume(request, record_id):
 def stream(request, token):
     if not request.user.is_authenticated and not request.session.get("torrent"):
         raise Http404
-    try:
-        info_hash, index, name, content_type = signing.loads(
-            token, salt=stream_salt(request), max_age=12 * 60 * 60,
-        )
-    except signing.BadSignature as error:
-        raise Http404 from error
+    info_hash, index, name, content_type = load_stream_token(request, token)
 
     headers = {header: request.headers[header] for header in ("Range", "If-Range") if header in request.headers}
     try:

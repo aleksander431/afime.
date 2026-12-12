@@ -1,6 +1,7 @@
 {% load static l10n %}
 <div class="player-theater controlled-theater">
   <script defer src="{% static 'player-session.js' %}"></script>
+  <script defer data-player-module src="{% static 'playback-feedback.js' %}"></script>
   {% if mkv %}
     <video id="mkv-video" {% if room_player %}muted data-room-player{% else %}controls{% endif %} playsinline preload="metadata"
            aria-keyshortcuts="ArrowLeft ArrowRight" data-resume-at="{{ resume_at|default:0|unlocalize }}"
@@ -12,7 +13,7 @@
     </video>
     <div class="player-feedback">
       <p id="mkv-status" role="status">Читаем дорожки MKV…</p>
-      <button id="mkv-retry" type="button" hidden>Повторить загрузку</button>
+      <button id="mkv-retry" type="button" hidden>Повторить с этого места</button>
       <button id="mkv-direct" type="button" hidden>Открыть исходный файл</button>
       <noscript><a href="{% url 'player-stream' token %}">Открыть исходный файл</a></noscript>
     </div>
@@ -25,7 +26,7 @@
     </video>
     <div class="player-feedback">
       <p id="video-error" role="status" hidden></p>
-      <button id="video-retry" type="button" hidden>Повторить загрузку</button>
+      <button id="video-retry" type="button" hidden>Повторить с этого места</button>
     </div>
     <script defer data-player-module src="{% static 'direct-video.js' %}"></script>
   {% endif %}
@@ -40,7 +41,20 @@
 </div>
 <script defer data-player-module src="{% static 'player-keys.js' %}"></script>
 {% if episode_strip %}{% include "player/episodes.html" %}{% endif %}
-<p class="watch-file">{{ title }}</p>
+<div class="watch-file-row">
+  <p class="watch-file">{{ title }}</p>
+  {% if room_player %}
+    <button class="room-file-choice" id="room-catch-up" type="button" disabled>Догнать комнату</button>
+  {% elif user.is_authenticated %}
+    <form method="post" action="{% url 'watch-room-share' %}" data-share-video>
+      {% csrf_token %}
+      <input type="hidden" name="token" value="{{ token }}">
+      {% if mkv %}<input type="hidden" name="mkv" value="{{ mkv }}">{% endif %}
+      <input type="hidden" name="position" value="{{ resume_at|default:0|unlocalize }}">
+      <button class="room-file-choice" type="submit">Смотреть вместе</button>
+    </form>
+  {% endif %}
+</div>
 {% if files %}
   <details class="watch-file-picker">
     <summary>Выбрать другой файл</summary>

@@ -366,7 +366,8 @@
 .room-presence:not([hidden]), .room-presence ul:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; }
 .room-presence { margin-bottom: 1rem; font-size: .875rem; }
 .room-presence ul { min-width: 0; margin: 0; padding: 0; list-style: none; }
-.room-presence li { padding: .2rem .55rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); overflow-wrap: anywhere; }
+.room-presence li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; padding: .2rem .55rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); overflow-wrap: anywhere; }
+.room-presence li small { color: var(--muted); }
 .room-presence span { color: var(--muted); }
 .room-sidebar { display: grid; gap: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .room-sidebar h2 { margin: 0; font-size: 1.15rem; }
@@ -491,7 +492,9 @@
 .controlled-theater .player-feedback { position: absolute; inset: .45rem .45rem auto; pointer-events: none; }
 .controlled-theater .player-feedback p { width: fit-content; margin: .2rem; padding: .3rem .55rem; border-radius: .35rem; color: #fff; background: #000c; font-size: .84rem; }
 .controlled-theater .player-feedback :is(button, a) { pointer-events: auto; }
-.watch-file { margin-top: .45rem; }
+.watch-file-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem 1rem; margin-top: .45rem; }
+.watch-file-row .watch-file { min-width: 0; overflow-wrap: anywhere; }
+.watch-file-row button { font-size: .875rem; padding: .45rem .75rem; }
 .watch-file-picker { margin-block: .5rem; }
 .watch-file-picker summary { width: fit-content; color: var(--accent); cursor: pointer; padding-block: .35rem; }
 .watch-file-picker .media-options { max-height: 18rem; overflow: auto; }

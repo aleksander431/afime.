@@ -348,10 +348,19 @@ class WatchRoom(models.Model):
 
 
 class WatchRoomPresence(models.Model):
+    class Status(models.TextChoices):
+        WATCHING = "watching", "Смотрит"
+        PAUSED = "paused", "На паузе"
+        LOADING = "loading", "Загрузка"
+        RECONNECTING = "reconnecting", "Переподключается"
+        ERROR = "error", "Ошибка видео"
+        PRESENT = "present", "В комнате"
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     visit = models.UUIDField()
     last_seen = models.DateTimeField(db_index=True)
     has_left = models.BooleanField(default=False)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PRESENT)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "visit"], name="unique_watch_room_visit")]

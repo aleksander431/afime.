@@ -1,12 +1,13 @@
 (() => {
   const room = document.querySelector("#watch-room");
   if (!room) return;
+  const guest = room.hasAttribute("data-guest");
   const status = document.querySelector("#room-status");
   const files = document.querySelector("#room-files");
   const presence = document.querySelector("#room-presence");
-  const participants = presence.querySelector("ul");
-  const presenceStatus = presence.querySelector("span");
-  const csrfToken = room.querySelector(".room-source [name=csrfmiddlewaretoken]").value;
+  const participants = presence?.querySelector("ul");
+  const presenceStatus = presence?.querySelector("span");
+  const csrfToken = guest ? null : room.querySelector(".room-source [name=csrfmiddlewaretoken]").value;
   const player = window.afimePlayer;
   let video;
   let controls;
@@ -68,7 +69,7 @@
     video.dispatchEvent(new CustomEvent("afime-controls-state", {
       detail: {
         paused, position: target, busy: sending,
-        atEnd, hasNext: Boolean(files.querySelector("[name=next]")),
+        atEnd, hasNext: Boolean(files?.querySelector("[name=next]")),
         autoNext: snapshot.auto_next, autoAllowed: !snapshot.paused,
         nextCancelled: snapshot.next_cancelled,
       },
@@ -103,7 +104,7 @@
     if (snapshot && (value.revision < snapshot.revision
       || (value.revision === snapshot.revision && requestedAt < lastRequestedAt))) return;
     if (value.media_revision !== pageMedia) {
-      if (!video || !value.media_revision) {
+      if (guest || !video || !value.media_revision) {
         stopped = true;
         location.reload();
         return;
@@ -144,7 +145,7 @@
   function signedIn(response) {
     if (!response.redirected) return true;
     status.textContent = "Сессия закончилась. Обновите страницу и войдите снова.";
-    presence.hidden = true;
+    if (presence) presence.hidden = true;
     stopped = true;
     return false;
   }
@@ -168,6 +169,12 @@
     try {
       const response = await roomRequest(room.dataset.stateUrl);
       if (!response) return;
+      if (guest && response.status === 410) {
+        stopped = true;
+        video?.pause();
+        location.reload();
+        return;
+      }
       if (!response.ok) throw new Error("Room state unavailable");
       if (connectionLost) {
         connectionLost = false;
@@ -267,6 +274,7 @@
   }
 
   async function send(action, target) {
+    if (guest) return;
     if (!snapshot || stopped || sending || selecting || switching) return;
     sending = true;
     const data = new FormData(controls);
@@ -341,6 +349,13 @@
     if (!video) return;
     controls = room.querySelector("#video-controls");
     seek = room.querySelector("#video-seek");
+    if (guest) {
+      controls.querySelector("#video-toggle").hidden = true;
+      controls.querySelector("[data-autonext]").closest("label").hidden = true;
+      if (!controls.querySelector("#mkv-audio")) controls.querySelector("details").hidden = true;
+      seek.style.pointerEvents = "none";
+      seek.tabIndex = -1;
+    }
     reconnect = room.querySelector("#room-reconnect");
     catchUpButton = room.querySelector("#room-catch-up");
     loadingPlayback = false;
@@ -377,17 +392,30 @@
     }
   }
 
-  files.addEventListener("submit", event => {
+  files?.addEventListener("submit", event => {
     if (!video || !event.target.hasAttribute("data-room-select")) return;
     event.preventDefault();
     selectFile(event.target, event.submitter);
   });
   bindVideo();
-  presence.hidden = false;
   poll();
+  setInterval(poll, 1000);
+  if (guest) {
+    const expiry = room.querySelector("time");
+    const until = Date.parse(expiry.dateTime);
+    expiry.textContent = new Date(until).toLocaleString("ru");
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+    window.addEventListener("pageshow", poll);
+    setTimeout(() => {
+      stopped = true;
+      video?.pause();
+      location.reload();
+    }, Number(room.dataset.guest) || 1000);
+    return;
+  }
+  presence.hidden = false;
   enterRoom();
   loadFiles();
-  setInterval(poll, 1000);
   setInterval(pollPresence, 10000);
   window.addEventListener("pagehide", leaveRoom);
   window.addEventListener("pageshow", event => { if (event.persisted) enterRoom(); });

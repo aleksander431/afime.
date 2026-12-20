@@ -10,6 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from . import dubs, media_services
+from .room_access import guest_media, protect_stream
 
 
 TOKEN_AGE = 12 * 60 * 60
@@ -32,6 +33,9 @@ def media_token(request, info_hash, index, external_audio=()):
 
 
 def load_token(request, token):
+    if token.startswith("guest."):
+        room, viewer = guest_media(request, token, "mkv")
+        return room.info_hash, room.file_index, viewer, room.external_audio
     if not request.user.is_authenticated and not request.session.get("torrent"):
         raise Http404
     try:
@@ -130,4 +134,4 @@ def hls(request, token, audio, asset, attempt=0):
     headers = {}
     if "Content-Length" in upstream.headers:
         headers["Content-Length"] = upstream.headers["Content-Length"]
-    return FileResponse(upstream, content_type=content_type, headers=headers)
+    return protect_stream(request, FileResponse(upstream, content_type=content_type, headers=headers))

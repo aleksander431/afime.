@@ -3,7 +3,30 @@
 {% block title %}Смотрим вместе · afime{% endblock %}
 {% block content %}
   <section class="player" id="watch-room" data-state-url="{% url 'watch-room-state' %}" data-media-revision="{{ room.media_revision|unlocalize }}">
-    <h1>Смотрим вместе</h1>
+    <div class="room-heading">
+      <h1>Смотрим вместе</h1>
+      <button type="button" data-invite-open>Пригласить гостя</button>
+    </div>
+    <dialog class="room-invites" aria-labelledby="invite-title">
+      <div class="room-heading">
+        <h2 id="invite-title">Гостевые ссылки</h2>
+        <button type="button" data-invite-close aria-label="Закрыть">×</button>
+      </div>
+      <p>Любой, у кого есть ссылка, сможет смотреть без аккаунта до окончания срока. Выбор серии и управление плеером останутся у участников комнаты. Максимальный срок — 7 дней.</p>
+      <form method="post" action="{% url 'room-invitations' %}">
+        {% csrf_token %}
+        <div class="room-duration">
+          <label>Срок доступа
+            <input type="number" name="duration" min="1" max="168" value="2" required>
+          </label>
+          <select name="unit" aria-label="Единица времени"><option value="60">Часы</option><option value="1">Минуты</option></select>
+          <button type="submit">Создать</button>
+        </div>
+        <p role="status"></p>
+        <div data-invites>{% include "watch_room/links.html" %}</div>
+      </form>
+    </dialog>
+    <script defer src="{% static 'room-invites.js' %}"></script>
     <p class="room-summary">Любой участник может выбрать видео, поставить его на паузу или перемотать для всех.</p>
     <div class="room-presence" id="room-presence" data-url="{% url 'watch-room-presence' %}" aria-live="polite" hidden>
       <strong>В комнате</strong>

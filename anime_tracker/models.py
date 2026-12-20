@@ -394,3 +394,9 @@ class IntegrationCheck(models.Model):
     detail = models.CharField(max_length=255, blank=True)
     indexer_count = models.PositiveIntegerField(null=True)
     indexed_tracker_count = models.PositiveIntegerField(null=True)
+
+
+class RoomInvitation(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    room = models.ForeignKey(WatchRoom, on_delete=models.CASCADE)
+    expires_at = models.DateTimeField(db_index=True)

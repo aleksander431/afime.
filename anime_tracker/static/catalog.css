@@ -723,3 +723,26 @@
   .dub-choices { flex-wrap: nowrap; overflow-x: auto; padding: .2rem; scrollbar-width: thin; }
   .dub-choices button { flex: 0 0 auto; }
 }
+
+.room-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.room-heading :is(h1,h2) { margin: 0; }
+.room-invites {
+  width: min(31rem, 94vw);
+  max-height: 88dvh;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+}
+.room-invites::backdrop { background: #061014ba; backdrop-filter: blur(4px); }
+.room-invites p, .room-invite strong { color: var(--muted); font-size: .9rem; }
+.room-invites [role=status] { color: var(--accent); }
+.room-invites button { font-size: .9rem; padding: .55rem .75rem; }
+.room-invites :is([name=revoke], [data-invite-close]) { background: var(--panel-raised); color: var(--text); }
+.room-invites [name=revoke]:hover { color: var(--danger); }
+.room-duration, .room-invite { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; align-items: end; }
+.room-duration input { margin-top: .35rem; }
+.room-duration button, .room-invite :is(strong,input) { grid-column: 1 / -1; }
+.room-invite { border-top: 1px solid var(--line); padding-block: .9rem; }
+.room-invite input { font-size: .85rem; }

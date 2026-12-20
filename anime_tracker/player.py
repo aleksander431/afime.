@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from . import dubs, episodes, magnet_playback, media_services, mkv_player, playback, release_search, rutracker_details
 from .media_services import MediaServiceError
 from .models import Anime, ProgressState
+from .room_access import guest_media, protect_stream
 from .shikimori import positive_id
 
 
@@ -549,9 +550,13 @@ def resume(request, record_id):
 @never_cache
 @require_safe
 def stream(request, token):
-    if not request.user.is_authenticated and not request.session.get("torrent"):
-        raise Http404
-    info_hash, index, name, content_type = load_stream_token(request, token)
+    if token.startswith("guest."):
+        room, _ = guest_media(request, token, "stream")
+        info_hash, index, name, content_type = room.info_hash, room.file_index, room.file_name, room.content_type
+    else:
+        if not request.user.is_authenticated and not request.session.get("torrent"):
+            raise Http404
+        info_hash, index, name, content_type = load_stream_token(request, token)
 
     headers = {header: request.headers[header] for header in ("Range", "If-Range") if header in request.headers}
     try:
@@ -574,4 +579,5 @@ def stream(request, token):
             forwarded.pop("Content-Length", None)
         return HttpResponse(status=status, headers=forwarded, content_type=content_type)
     forwarded["X-Accel-Buffering"] = "no"
-    return FileResponse(upstream, status=status, headers=forwarded, content_type=content_type)
+    response = FileResponse(upstream, status=status, headers=forwarded, content_type=content_type)
+    return protect_stream(request, response)

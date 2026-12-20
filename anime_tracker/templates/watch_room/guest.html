@@ -1,0 +1,20 @@
+{% extends "catalog/base.html" %}
+{% load static l10n %}
+{% block title %}Смотрим вместе · afime{% endblock %}
+{% block content %}
+  <h1>Смотрим вместе</h1>
+  {% if invite %}
+    <section class="player" id="watch-room" data-guest="{{ remaining_ms|unlocalize }}" data-state-url="?state=1" data-media-revision="{{ room.media_revision|unlocalize }}">
+      <p>Гостевой просмотр до <time datetime="{{ invite.expires_at|date:'c' }}">{{ invite.expires_at|date:"d.m H:i T" }}</time>. Воспроизведением управляют участники комнаты.</p>
+      {% if token %}
+        <div class="watch-layout watch-layout-playing">
+          <div class="watch-screen">{% include "player/video.html" with title=room.file_name room_player=True %}</div>
+        </div>
+      {% else %}<p>Ждём, пока в комнате выберут видео…</p>{% endif %}
+      <p id="room-status" role="status"></p>
+    </section>
+    <script defer src="{% static 'watch-room.js' %}"></script>
+  {% else %}
+    <p role="alert">Гостевой доступ завершён. Попросите у участника комнаты новую ссылку.</p>
+  {% endif %}
+{% endblock %}

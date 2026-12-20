@@ -8,12 +8,13 @@ from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from . import media_services, mkv_player, playback, player
-from .models import WatchRoom, WatchRoomPresence
+from . import media_services, mkv_player, playback, player, room_access
+from .models import RoomInvitation, WatchRoom, WatchRoomPresence
 
 
 ROOM_ID = 1
@@ -94,6 +95,7 @@ def set_room_video(room, info_hash, index, file, external_audio, *, position=0, 
 def index(request):
     room = current_room()
     context = {
+        "invites": invite_list(request),
         "room": room, "magnet_max_length": player.MAX_MAGNET_LENGTH,
         "track_scope": room.info_hash,
         "has_candidate": bool(request.session.get(CANDIDATE)), "room_magnet": room_magnet(room),
@@ -323,3 +325,71 @@ def select_file(request):
         set_room_video(room, info_hash, index, file, external_audio, paused=not start_next)
     request.session.pop(CANDIDATE, None)
     return redirect("watch-room")
+
+
+def invite_list(request):
+    links = room_access.active().filter(owner=request.user, room_id=ROOM_ID).order_by("-pk")
+    for link in links:
+        path = reverse("room-join", args=[room_access.invite_key(link)])
+        link.url = request.build_absolute_uri(path)
+        yield link
+
+
+@never_cache
+@login_required
+@require_POST
+def invitations(request):
+    if request.POST.get("revoke"):
+        pk = request.POST["revoke"]
+        if not pk.isdecimal() or len(pk) > 18:
+            return HttpResponse(status=400)
+        deleted, _ = RoomInvitation.objects.filter(
+            owner=request.user, room_id=ROOM_ID, pk=pk,
+        ).delete()
+        if not deleted:
+            raise Http404
+    else:
+        try:
+            minutes = forms.IntegerField(min_value=1, max_value=10080).clean(request.POST.get("minutes"))
+        except forms.ValidationError:
+            return HttpResponse(status=400)
+        room, _ = WatchRoom.objects.get_or_create(pk=ROOM_ID)
+        now = timezone.now()
+        links = RoomInvitation.objects.filter(owner=request.user, room=room)
+        links.filter(expires_at__lte=now).delete()
+        RoomInvitation.objects.create(owner=request.user, room=room, expires_at=now + timedelta(minutes=minutes))
+    return render(request, "watch_room/links.html", {"invites": invite_list(request)})
+
+
+@never_cache
+@require_GET
+def join(request, key):
+    invite = room_access.invitation(key)
+    if not invite:
+        return render(request, "watch_room/guest.html", status=410)
+    request.session[f"room-pass-{invite.pk}"] = True
+    response = redirect("room-guest", pk=invite.pk)
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@never_cache
+@require_GET
+def guest(request, pk):
+    invite = None
+    if request.session.get(f"room-pass-{pk}"):
+        invite = room_access.active().select_related("room").filter(pk=pk).first()
+    if not invite:
+        return render(request, "watch_room/guest.html", status=410)
+    room = invite.room
+    if request.GET.get("state"):
+        return JsonResponse(room_state(room, timezone.now()))
+    context = {
+        "invite": invite, "room": room,
+        "remaining_ms": max(0, int((invite.expires_at - timezone.now()).total_seconds() * 1000)),
+    }
+    if room.media_revision:
+        context["token"] = room_access.guest_token(request, invite, "stream")
+        if room.content_type == "video/x-matroska":
+            context["mkv"] = room_access.guest_token(request, invite, "mkv")
+    return render(request, "watch_room/guest.html", context)

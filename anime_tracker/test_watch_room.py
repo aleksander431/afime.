@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import media_services
-from .models import EpisodeProgress, WatchRoom
+from .models import EpisodeProgress, RoomInvitation, WatchRoom
 from .test_player import FILES, INFO_HASH, MAGNET, UpstreamResponse, json_response
 
 
@@ -43,6 +43,63 @@ class WatchRoomTests(TestCase):
         self.assertNotContains(listing, "readme.txt")
         self.assertNotContains(self.friend.get(files_url), "Открыть для всех")
         return listing.context["candidate_id"]
+
+    def test_guest_access_is_limited_to_live_room_and_revocable_by_issuer(self):
+        endpoint = reverse("room-invitations")
+        guest = Client()
+        self.assertEqual(guest.post(endpoint, {"minutes": 60}).status_code, 302)
+        for minutes in (0, -1, 10081, "invalid"):
+            self.assertEqual(self.client.post(endpoint, {"minutes": minutes}).status_code, 400)
+        self.client.post(endpoint, {"minutes": 60})
+        invite = RoomInvitation.objects.get()
+        from .room_access import invite_key
+        link = reverse("room-join", args=[invite_key(invite)])
+        self.assertContains(self.client.get(self.room), link)
+        self.assertNotContains(self.friend.get(self.room), link)
+        self.assertEqual(self.friend.post(endpoint, {"revoke": invite.pk}).status_code, 404)
+        self.assertEqual(guest.get(link.rstrip("/") + "x/").status_code, 410)
+        view = guest.get(link).url
+        self.assertEqual(Client().get(view).status_code, 410)
+        self.assertNotContains(guest.get(view), "room-magnet")
+        self.assertEqual(guest.post(self.command, {}).status_code, 302)
+        self.assertEqual(guest.get(reverse("watch-room-files")).status_code, 302)
+        room = invite.room
+        room.media_revision = 1
+        room.info_hash = INFO_HASH
+        room.file_index = 1
+        room.file_name = "01.mp4"
+        room.content_type = "video/mp4"
+        room.save()
+        self.assertEqual(guest.get(view + "?state=1").json()["media_revision"], 1)
+        token = guest.get(view).context["token"]
+        stream = reverse("player-stream", args=[token])
+        self.assertEqual(self.client.get(stream).status_code, 404)
+        self.upstream.side_effect = [UpstreamResponse(b"test")]
+        self.assertEqual(b"".join(guest.get(stream).streaming_content), b"test")
+        room.media_revision = 2
+        room.content_type = "video/x-matroska"
+        room.save()
+        self.assertEqual(guest.get(stream).status_code, 404)
+        current = guest.get(view)
+        tracks = reverse("player-mkv-tracks", args=[current.context["mkv"]])
+        direct = reverse("player-stream", args=[current.context["token"]])
+        self.assertEqual(self.client.post(endpoint, {"revoke": invite.pk}).status_code, 200)
+        for path in (link, view, view + "?state=1"):
+            self.assertEqual(guest.get(path).status_code, 410)
+        for path in (direct, tracks):
+            self.assertEqual(guest.get(path).status_code, 404)
+
+    def test_guest_expiry_stops_existing_sessions(self):
+        from .room_access import invite_key
+        self.client.post(reverse("room-invitations"), {"minutes": 5})
+        invite = RoomInvitation.objects.get()
+        link = reverse("room-join", args=[invite_key(invite)])
+        guest = Client()
+        view = guest.get(link).url
+        self.assertEqual(guest.get(view).status_code, 200)
+        with patch("django.utils.timezone.now", return_value=invite.expires_at):
+            self.assertEqual(guest.get(link).status_code, 410)
+            self.assertEqual(guest.get(view + "?state=1").status_code, 410)
 
     def test_shared_source_has_a_separate_stream_for_each_account(self):
         self.assertContains(self.client.get(self.room), "Смотрим вместе")

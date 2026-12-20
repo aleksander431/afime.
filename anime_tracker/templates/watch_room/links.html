@@ -1,0 +1,8 @@
+{% for item in invites %}
+  <div class="room-invite">
+    <strong>До <time datetime="{{ item.expires_at|date:'c' }}">{{ item.expires_at|date:"d.m H:i T" }}</time></strong>
+    <input readonly aria-label="Гостевая ссылка {{ item.pk }}" value="{{ item.url }}">
+    <button type="button" data-copy-invite>Скопировать</button>
+    <button type="submit" formnovalidate name="revoke" value="{{ item.pk }}">Отозвать</button>
+  </div>
+{% empty %}<small>Активных ссылок нет</small>{% endfor %}

@@ -60,12 +60,15 @@ def torznab_response(items=""):
 )
 class PlayerTests(TestCase):
     def setUp(self):
+        self.viewer = get_user_model().objects.create_user(username="source-viewer")
+        self.client.force_login(self.viewer)
         opener = patch("anime_tracker.media_services.opener.open")
         self.upstream = opener.start()
         self.addCleanup(opener.stop)
 
     def prepare_player(self, files):
         client = Client(enforce_csrf_checks=True)
+        client.force_login(self.viewer)
         self.upstream.side_effect = [
             torznab_response(ITEM),
             json_response({"hash": INFO_HASH}),
@@ -77,7 +80,7 @@ class PlayerTests(TestCase):
         self.assertContains(search, "Раздающих: 3")
         self.assertNotContains(search, "fixture-key")
         release = next(iter(search.context["releases"]))
-        self.assertNotIn("fixture-key", client.session["releases"]["results"][release]["link"])
+        self.assertNotIn("fixture-key", search.context["releases"][release]["link"])
         search_request = self.upstream.call_args.args[0]
         url = urlsplit(search_request.full_url)
         self.assertEqual(url.path, "/torznab/api")
@@ -368,7 +371,7 @@ class PlayerTests(TestCase):
         self.assertNotContains(search, "StudioBand")
         release_id = next(iter(search.context["releases"]))
         endpoint = reverse("player-release-dubs")
-        self.assertEqual(Client().post(endpoint, {"release": release_id}).status_code, 404)
+        self.assertEqual(Client().post(endpoint, {"release": release_id}).status_code, 302)
         self.assertEqual(self.client.post(endpoint, {"release": ["a", "b", "c"]}).status_code, 400)
         response = self.client.post(endpoint, {"release": release_id})
         self.assertEqual(response.json()["releases"][release_id], {

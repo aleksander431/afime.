@@ -156,7 +156,7 @@ def detail(request, anime_id):
         raise Http404
     zone, auto_timezone = schedule.display_timezone(request)
     event = schedule.event_for(anime, timezone.localtime(timezone.now(), zone)) if anime else None
-    resume_episode = playback.recent_resumable(request.user).filter(state__anime=anime).first() if anime else None
+    resume_episode = playback.detail_resume(request.user, anime) if anime else None
     with timezone.override(zone):
         return render(request, "catalog/detail.html", {
             "anime": anime, "problem": problem, "release_event": event, "auto_timezone": auto_timezone,

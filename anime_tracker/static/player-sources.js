@@ -10,6 +10,12 @@
   let unavailable = false;
 
   let preferredFilter = selection.value;
+  const quality = sources.querySelector("[data-quality-filter] select");
+  const empty = sources.querySelector("[data-no-sources]");
+  const formats = new Set(releases.map(item => item.dataset.quality).filter(Boolean));
+  for (const format of formats) quality.add(new Option(format, format));
+  quality.parentElement.hidden = !formats.size;
+  quality.onchange = () => filter(preferredFilter);
 
   function filter(preferred) {
     const studio = preferred && releases.some(release => release.dataset.releaseDubs.split(" ").includes(preferred)) ? preferred : "";
@@ -18,8 +24,10 @@
       button.setAttribute("aria-pressed", String(button.dataset.dub === studio));
     });
     releases.forEach(release => {
-      release.hidden = Boolean(studio) && !release.dataset.releaseDubs.split(" ").includes(studio);
+      release.hidden = (Boolean(studio) && !release.dataset.releaseDubs.split(" ").includes(studio))
+        || (Boolean(quality.value) && release.dataset.quality !== quality.value);
     });
+    empty.hidden = releases.some(release => !release.hidden);
     choices.hidden = choices.children.length < 2;
     if (!choices.hidden) sources.querySelector("[data-release-heading]").textContent = "Озвучки в раздачах";
   }

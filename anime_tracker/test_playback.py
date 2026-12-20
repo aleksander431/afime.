@@ -105,7 +105,7 @@ class PlaybackTests(TestCase):
             self.assertContains(failure, "Вернуться к предыдущему видео")
 
         restore = reverse("player-restore-source")
-        self.assertEqual(Client().post(restore).status_code, 404)
+        self.assertEqual(Client().post(restore).status_code, 302)
         self.assertEqual(self.client.get(restore).status_code, 405)
         restored = self.client.post(restore, follow=True)
         self.assertRedirects(restored, reverse("player-watch", args=[1]))

@@ -242,7 +242,7 @@ class CatalogTests(TestCase):
 
         own_state.resume_hidden_through_run = 1
         own_state.save(update_fields=["resume_hidden_through_run"])
-        self.assertContains(self.client.get(url), 'aria-label="Смотреть" title="Смотреть"')
+        self.assertContains(self.client.get(url), "Продолжить · серия 6")
 
     def test_cached_details_batch_related_cards_and_show_placeholder_for_missing_anime(self):
         now = timezone.now()

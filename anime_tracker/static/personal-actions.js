@@ -38,6 +38,8 @@ for (const panel of document.querySelectorAll("[data-inline-panel]")) {
 
       const focused = panel.contains(document.activeElement) && document.activeElement.id;
       panel.querySelector("[data-inline-content]").replaceWith(updated);
+      const actions = template.content.querySelector("[data-watch-actions]");
+      if (actions) document.querySelector("[data-watch-actions]")?.replaceWith(actions);
       if (focused) {
         const target = document.getElementById(focused) || panel.querySelector("[data-inline-fallback]");
         target?.focus({ preventScroll: true });

@@ -7,6 +7,7 @@ from django.db import DatabaseError, close_old_connections
 from django.utils import timezone
 
 from ... import sequel_sync
+from ...models import PlayerContext
 from ...release_sync import followed_animes, refresh
 
 
@@ -22,6 +23,7 @@ class Command(BaseCommand):
                 close_old_connections()
             now = timezone.now()
             try:
+                PlayerContext.objects.filter(expires__lt=now).delete()
                 schedule = refresh(followed_animes(), now, batches=4)
                 self.stdout.write(f"{now.isoformat()} Shikimori. Обновлено тайтлов: {schedule.checked}. {schedule.problem}".rstrip())
                 sequels = sequel_sync.refresh(timezone.now())

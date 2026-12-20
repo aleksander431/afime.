@@ -54,6 +54,18 @@
     options.hidden = true;
     video.play().catch(() => {});
   });
+  if (form.hasAttribute("data-auto-launch")) {
+    const alternate = document.querySelector("#alternate-source");
+    let switching = false;
+    const retry = () => {
+      if (!alternate || switching || hasPlayed || video.dataset.playbackState !== "error") return;
+      switching = true;
+      alternate.requestSubmit();
+    };
+    video.addEventListener("afime-playback-state", retry);
+    retry();
+    if (!switching) video.play().catch(() => {});
+  }
   video.addEventListener("loadedmetadata", prepare);
   if (video.readyState >= 1) prepare();
   video.addEventListener("playing", () => {

@@ -1,8 +1,9 @@
 from datetime import timedelta
+from time import time_ns
 
 from django.contrib.auth.decorators import login_required
-from django.db import DatabaseError, connection
-from django.db.models import Q
+from django.db import DatabaseError, connection, transaction
+from django.db.models import Case, Q, Value, When
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -10,7 +11,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 
 from .calendar_titles import calendar_animes
-from .models import Anime
+from .models import Anime, ProgressState
 from .notifications import unread_for
 from .playback import format_position, hide_resume, recent_resumable
 from .schedule import display_timezone, event_for
@@ -31,6 +32,7 @@ def resume_cards(user):
     recent = list(recent_resumable(user).select_related("state__anime")[:10])
     for episode in recent:
         episode.position_label = format_position(episode.position_seconds).zfill(5)
+        episode.left_label = format_position(max(0, episode.duration_seconds - episode.position_seconds))
         episode.duration_label = format_position(episode.duration_seconds).zfill(5)
     return recent
 
@@ -50,10 +52,15 @@ def home(request):
         featured = featured[first:] + featured[:first]
         airing.remove(featured[0])
     recent = resume_cards(user)
+    undo = request.session.get("resume_undo")
+    # Keep the last undo visible across navigation for five minutes.
+    if undo and time_ns() - undo[0] > 300_000_000_000:
+        request.session.pop("resume_undo", None)
+        undo = None
     new_episodes = unread_for(user).filter(stage__isnull=True).select_related("anime")[:4]
     with timezone.override(zone):
         return render(request, "accounts/home.html", {
-            "featured": featured, "airing": airing, "recent": recent,
+            "featured": featured, "airing": airing, "recent": recent, "undo": undo,
             "new_episode_notices": new_episodes, "upcoming": upcoming_for(user, local_now),
             "auto_timezone": auto_timezone,
         })
@@ -63,9 +70,26 @@ def home(request):
 @login_required
 @require_POST
 def dismiss_resume(request, state_id=None):
-    hide_resume(request.user, state_id)
+    undo = request.session.get("resume_undo")
+    if request.POST.get("undo"):
+        if undo and request.POST["undo"] == str(undo[0]):
+            request.session.pop("resume_undo", None)
+            with transaction.atomic():
+                for index in range(0, len(undo[1]), 200):
+                    batch = undo[1][index:index + 200]
+                    ProgressState.objects.filter(
+                        user=request.user, pk__in=[pk for pk, _ in batch], resume_hidden_through_run=undo[0],
+                    ).update(resume_hidden_through_run=Case(*(
+                        When(pk=pk, then=Value(previous)) for pk, previous in batch
+                    )))
+    else:
+        undo = hide_resume(request.user, state_id)
+        if undo[1]:
+            request.session["resume_undo"] = undo
     if request.headers.get("X-Afime-Fragment") == "resume":
-        response = render(request, "accounts/resume_shelf.html", {"recent": resume_cards(request.user)})
+        response = render(request, "accounts/resume_shelf.html", {
+            "recent": resume_cards(request.user), "undo": request.session.get("resume_undo"),
+        })
         response.headers["X-Afime-Fragment"] = "resume"
         return response
     return redirect("home")

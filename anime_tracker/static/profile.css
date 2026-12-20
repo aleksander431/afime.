@@ -95,3 +95,7 @@ body.account-page .site-main .account-hint { margin: .45rem 0 0; color: var(--mu
   .account-switch input { position: static; opacity: 1; }
   .account-switch-track { display: none; }
 }
+
+.playback-options { display: grid; gap: .75rem; margin-block: 1rem; }
+.playback-options label { display: grid; grid-template-columns: 1fr minmax(8rem, 45%); gap: .6rem; align-items: center; }
+.playback-options select { min-width: 0; }

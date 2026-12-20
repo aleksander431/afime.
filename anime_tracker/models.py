@@ -237,6 +237,34 @@ class EpisodeProgress(models.Model):
 class PlaybackPreference(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)
     mark_on_end = models.BooleanField(default=True)
+    mark_percent = models.PositiveSmallIntegerField(default=100)
+    quality = models.CharField(max_length=5, blank=True)
+    codec = models.CharField(max_length=8, blank=True)
+    studio = models.CharField(max_length=32, blank=True)
+
+
+class PlayerContext(models.Model):
+    key = models.CharField(primary_key=True, max_length=32)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    session_digest = models.CharField(max_length=64)
+    expires = models.DateTimeField(db_index=True)
+    data = models.JSONField(default=dict)
+
+
+class WatchHistory(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    anime = models.ForeignKey(Anime, on_delete=models.CASCADE)
+    number = models.PositiveSmallIntegerField()
+    run = models.PositiveBigIntegerField()
+    position = models.PositiveIntegerField()
+    duration = models.PositiveIntegerField()
+    seconds = models.PositiveIntegerField(default=0)
+    studio = models.CharField(max_length=32, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "run"], name="history_user_run")]
+        indexes = [models.Index(fields=["user", "-updated_at"])]
 
 
 class CalendarPreference(models.Model):

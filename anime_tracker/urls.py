@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
+from . import history
 from . import (
     accounts, catalog_views, data_views, episodes, library, magnet_playback, mkv_player, notifications,
     playback, player, schedule, sequel_views, watch_room,
@@ -10,6 +11,9 @@ from .views import dismiss_resume, health, home
 
 
 urlpatterns = [
+    path("history/", history.history, name="history"),
+    path("history/<int:pk>/forget/", history.forget, name="history-forget"),
+    path("player/retry-source/", player.retry_source, name="player-retry-source"),
     path("", home, name="home"),
     path("continue/dismiss/<int:state_id>/", dismiss_resume, name="resume-dismiss"),
     path("continue/clear/", dismiss_resume, name="resume-clear"),

@@ -22,17 +22,7 @@
         <div class="detail-heading">
           <p class="anime-status">{{ anime.kind_label }} · {{ anime.status_label }}</p>
           <h1>{{ anime.title }}</h1>
-          <div class="anime-actions">
-            {% if resume_episode %}
-              <form method="post" action="{% url 'player-resume' resume_episode.pk %}">
-                {% csrf_token %}
-                <button type="submit">Продолжить{% if anime.kind != "movie" %} · серия {{ resume_episode.number }}{% endif %}</button>
-              </form>
-              <a class="anime-source" href="{% url 'anime-watch' anime.pk %}{% if anime.kind != 'movie' %}?episode={{ resume_episode.number }}{% endif %}">Выбрать раздачу</a>
-            {% else %}
-              <a href="{% url 'anime-watch' anime.pk %}{% if episode_next %}?episode={{ episode_next }}{% endif %}" class="icon-action icon-primary" aria-label="Смотреть" title="Смотреть">{% include "icon.html" with icon="play" only %}</a>
-            {% endif %}
-          </div>
+          {% include "catalog/watch_actions.html" %}
         </div>
       </article>
 

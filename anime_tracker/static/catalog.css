@@ -746,3 +746,23 @@
 .room-duration button, .room-invite :is(strong,input) { grid-column: 1 / -1; }
 .room-invite { border-top: 1px solid var(--line); padding-block: .9rem; }
 .room-invite input { font-size: .85rem; }
+
+.history-stats { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); }
+.history-stats div, .history-row { background: var(--surface); border: 1px solid var(--line); padding: 1rem; border-radius: var(--radius); }
+.history-stats dd { margin: .3rem 0 0; color: var(--accent); font-size: 1.6rem; font-weight: 650; }
+.history-stats dt, .history-row small { display: block; color: var(--muted); font-size: .85rem; }
+.history-row { display: flex; gap: .85rem; align-items: center; flex-wrap: wrap; margin-bottom: .6rem; }
+.history-row > div { flex: 1 1 10rem; overflow-wrap: anywhere; }
+@media (max-width: 35rem) {
+  .history-stats { grid-template-columns: 1fr 1fr; }
+  .history-row > div { min-width: 0; flex-basis: 7rem; }
+}
+.history-row .icon-action { width: 38px; height: 38px; }
+.history-shortcut { display: flex; align-items: center; gap: .45rem; width: fit-content; margin: 1rem 0 1rem auto; }
+[data-resume-content] > form[data-resume-action] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}

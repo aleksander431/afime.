@@ -14,7 +14,8 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import dubs, episodes, release_search
+from . import dubs, episodes, release_search, preferences
+from .models import WatchHistory
 from .models import EpisodeProgress, PlaybackPreference, ProgressState, ReleaseFileMapping
 
 
@@ -281,16 +282,18 @@ def load_mapping(request, token):
     return mapping, generation, run, index
 
 
-def automatic_mark(owner):
-    return PlaybackPreference.objects.filter(user=owner).values_list("mark_on_end", flat=True).first() is not False
-
-
 def resumable(owner):
     return EpisodeProgress.objects.filter(
         state__user=owner, watched=False, last_file__isnull=False,
     ).filter(
         Q(position_seconds__gt=0) | Q(finished=False, last_played_at__isnull=False),
     )
+
+
+def detail_resume(owner, anime):
+    return resumable(owner).filter(state__anime=anime).order_by(
+        F("last_played_at").desc(nulls_last=True), "-pk",
+    ).first()
 
 
 def visible_resumable(owner):
@@ -314,7 +317,9 @@ def hide_resume(owner, state_id=None):
         states = states.filter(pk__in=visible_resumable(owner).values("state_id"))
     else:
         states = states.filter(pk=state_id)
-    states.filter(resume_hidden_through_run__lt=cutoff).update(resume_hidden_through_run=cutoff)
+    rows = list(states.filter(resume_hidden_through_run__lt=cutoff).values_list("pk", "resume_hidden_through_run"))
+    states.filter(pk__in=[pk for pk, _ in rows], resume_hidden_through_run__lt=cutoff).update(resume_hidden_through_run=cutoff)
+    return cutoff, rows
 
 
 @never_cache
@@ -360,9 +365,26 @@ def save(request):
         record, _ = state.episodes.get_or_create(number=mapping.number, defaults={"watched": False})
         if (run, sequence) <= (record.playback_run, record.playback_sequence):
             return HttpResponse(status=204)
-        if ended and not record.watched and automatic_mark(request.user):
+        prefs = preferences.current(request.user)
+        threshold = prefs.mark_percent < 100 and duration and position * 100 >= prefs.mark_percent * duration
+        if (ended or threshold) and not record.watched and prefs.mark_on_end:
             record.watched = True
             episodes.advance(state)
+        # Count only plausible forward playback between saves, excluding seeks.
+        if position or ended:
+            visit, created = WatchHistory.objects.get_or_create(
+                user=request.user, run=run, defaults={
+                    "anime_id": state.anime_id, "number": mapping.number, "studio": state.preferred_dub,
+                    "position": position, "duration": duration,
+                },
+            )
+            if not created:
+                elapsed = max(0, (timezone.now() - visit.updated_at).total_seconds())
+                delta = position - visit.position
+                if 0 < delta <= min(60, elapsed * 2 + 2):
+                    visit.seconds += min(delta, round(elapsed))
+                visit.position, visit.duration = position, duration
+                visit.save()
         record.finished = record.finished or ended
         record.position_seconds = 0 if ended else position
         record.duration_seconds = duration
@@ -379,8 +401,12 @@ def save(request):
 @login_required
 @require_POST
 def preference(request):
+    try:
+        fields = preferences.values(request.POST)
+    except ValueError:
+        return HttpResponseBadRequest()
     PlaybackPreference.objects.update_or_create(
-        user=request.user, defaults={"mark_on_end": request.POST.get("mark_on_end") == "1"},
+        user=request.user, defaults={"mark_on_end": request.POST.get("mark_on_end") == "1", **fields},
     )
     messages.success(request, "Настройки просмотра сохранены.")
     return redirect("account")

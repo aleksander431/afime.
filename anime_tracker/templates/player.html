@@ -15,7 +15,7 @@
   {% elif magnet_mode %}
     <h1>Плеер</h1>
     {% if magnet_max_length %}
-      <form class="player-search" action="{% url 'player-magnet' %}" method="post">
+      <form class="player-search" action="{% url 'player-magnet' %}?ctx=new" method="post">
         {% csrf_token %}
         <label for="magnet">Magnet-ссылка</label>
         <input type="text" name="magnet" id="magnet" inputmode="url" placeholder="magnet:?xt=urn:btih:…"
@@ -39,8 +39,15 @@
       {% if viewing %}<a href="{% url 'anime-watch' viewing.id %}{% if viewing.episode %}?episode={{ viewing.episode }}{% endif %}">Повторить поиск</a>{% endif %}
     </p>
   {% endif %}
+  {% if failed_source %}
+    <form data-retry-source action="{% url 'player-retry-source' %}{{ scope }}" method="post">
+      {% csrf_token %}<input type="hidden" name="failed" value="{{ failed_source }}">
+      <button>Попробовать следующий источник</button>
+    </form>
+    <script defer src="{% static 'source-pending.js' %}"></script>
+  {% endif %}
   {% if return_to_file %}
-    <p><a href="{% url 'player-watch' return_to_file %}">Вернуться к предыдущему видео</a></p>
+    <p><a href="{% url 'player-watch' return_to_file %}{{ scope }}">Вернуться к предыдущему видео</a></p>
   {% endif %}
   {% if partial %}<p class="catalog-notice" role="status">Часть запросов не удалась. Результаты могут быть неполными.</p>{% endif %}
 
@@ -59,15 +66,15 @@
           {% if pending %}
             <div class="catalog-notice" role="status">
               <p>TorrServer загружает список файлов.</p>
-              <a href="{% url 'player-files' %}" class="icon-action" aria-label="Обновить список" title="Обновить список">{% include "icon.html" with icon="refresh" only %}</a>
-              <script>setTimeout(() => location.reload(), 2000);</script>
+              <a data-files-wait href="{% url 'player-files' %}{{ scope }}" class="icon-action" aria-label="Обновить список" title="Обновить список">{% include "icon.html" with icon="refresh" only %}</a>
+              <script defer src="{% static 'source-pending.js' %}"></script>
             </div>
           {% elif searched and not releases and not files and not error %}
             <div class="catalog-notice" role="status">Подходящих раздач не найдено.</div>
           {% endif %}
         {% endif %}
         {% if return_to_previous and not return_to_file %}
-          <form id="player-previous-source" action="{% url 'player-restore-source' %}" method="post"{% if token %} hidden{% endif %}>
+          <form id="player-previous-source" action="{% url 'player-restore-source' %}{{ scope }}" method="post"{% if token %} hidden{% endif %}>
             {% csrf_token %}
             <button type="submit" class="notice-link">Вернуться к предыдущему видео</button>
           </form>

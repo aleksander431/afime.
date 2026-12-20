@@ -2,13 +2,14 @@
 {% load static %}
 {% block content %}
   {% if user.is_authenticated %}
-    {% if recent %}
+    {% if recent or undo %}
       <div class="home-resume" data-resume-panel>
         {% include "accounts/resume_shelf.html" %}
         <p class="catalog-load-status" data-resume-status role="status"></p>
       </div>
       <script src="{% static 'resume-strip.js' %}" defer></script>
     {% endif %}
+    <a class="history-shortcut" href="{% url 'history' %}">История просмотра</a>
     <div class="home-lead">
       {% if featured %}
         {% include "accounts/home_feature.html" with featured=featured only %}

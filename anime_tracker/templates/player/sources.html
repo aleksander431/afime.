@@ -1,6 +1,8 @@
 {% load static %}
-<section id="watch-releases" class="watch-sources" tabindex="-1" data-release-filter{% if release_details_pending %} data-details-url="{% url 'player-release-dubs' %}"{% endif %}>
+<section id="watch-releases" class="watch-sources" tabindex="-1" data-release-filter{% if release_details_pending %} data-details-url="{% url 'player-release-dubs' %}{{ scope }}"{% endif %}>
   <h2 data-release-heading>{% if dub_choices %}Озвучки в раздачах{% else %}Раздачи{% endif %}</h2>
+  <label data-quality-filter hidden>Качество раздачи<select><option value="">Любое</option></select></label>
+  <small data-no-sources role="status" hidden>Нет раздач с таким сочетанием фильтров.</small>
   <div class="dub-choices" role="group" aria-label="Озвучки в раздачах" hidden>
     <button type="button" data-dub="" aria-pressed="true">Все</button>
     {% for key, label in dub_choices %}
@@ -10,14 +12,14 @@
   {% if release_details_pending %}
     <p class="release-details-status" data-details-status role="status" hidden></p>
   {% endif %}
-  <form action="{% url 'player-select' %}" method="post">
+  <form action="{% url 'player-select' %}{{ scope }}" method="post">
     {% csrf_token %}
     {% if viewing.episode %}<input type="hidden" name="episode" value="{{ viewing.episode }}">{% endif %}
     {% if current_file %}<input type="hidden" name="current_file" value="{{ current_file }}">{% endif %}
     <input type="hidden" name="dub" value="{{ dub_filter }}">
     <ul class="media-options release-options">
       {% for id, release in releases.items %}
-        <li class="release-option" data-release-dubs="{{ release.dubs|join:' ' }}"{% if release.details_pending %} data-details-pending{% endif %}>
+        <li class="release-option" data-quality="{{ release.quality }}" data-release-dubs="{{ release.dubs|join:' ' }}"{% if release.details_pending %} data-details-pending{% endif %}>
           <button name="release" value="{{ id }}"{% if id == current_release %} aria-current="true"{% endif %}>
             <span class="release-dubs"{% if not release.dub_names %} hidden{% endif %}>{{ release.dub_names|join:" · " }}</span>
             <strong class="release-title">{{ release.title }}</strong>
@@ -44,4 +46,4 @@
     <button type="button" class="notice-link" data-more-details hidden>Проверить ещё описания</button>
   {% endif %}
 </section>
-{% if dub_choices or release_details_pending %}<script defer data-player-module src="{% static 'player-sources.js' %}"></script>{% endif %}
+<script defer data-player-module src="{% static 'player-sources.js' %}"></script>

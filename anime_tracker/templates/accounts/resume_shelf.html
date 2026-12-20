@@ -1,18 +1,26 @@
 <div data-resume-content>
+  {% if undo %}
+    <form method="post" action="{% url 'resume-clear' %}" data-resume-action>
+      {% csrf_token %}
+      <span role="status">Скрыто с главной. Прогресс сохранён.</span>
+      <input type="hidden" name="undo" value="{{ undo.0|stringformat:'d' }}">
+      <button type="submit" class="notice-link">Отменить</button>
+    </form>
+  {% endif %}
   {% if recent %}
     <section class="home-section" aria-labelledby="continue-title">
       <div class="section-heading">
         <h2 id="continue-title" tabindex="-1">Продолжить просмотр</h2>
         <form method="post" action="{% url 'resume-clear' %}" data-resume-action>
           {% csrf_token %}
-          <button class="notice-link resume-clear" type="submit">{% include "icon.html" with icon="clear" only %} Очистить</button>
+          <button data-clear-all class="notice-link resume-clear" type="submit">{% include "icon.html" with icon="clear" only %} Очистить</button>
         </form>
       </div>
       <div class="resume-carousel">
         <ul id="resume-strip" class="resume-grid resume-strip" tabindex="0" aria-labelledby="continue-title">
           {% for episode in recent %}
             <li>
-              <form method="post" action="{% url 'player-resume' episode.pk %}">
+              <form method="post" action="{% url 'player-resume' episode.pk %}?ctx=new">
                 {% csrf_token %}
                 <button type="submit" class="resume-card">
                   {% include "catalog/thumb.html" with anime=episode.state.anime only %}
@@ -20,6 +28,7 @@
                     <strong title="{{ episode.state.anime.title }}">{{ episode.state.anime.title }}</strong>
                     <small>Серия {{ episode.number }} · <span class="resume-time">{{ episode.position_label }}{% if episode.duration_seconds %} из {{ episode.duration_label }}{% endif %}</span></small>
                     {% if episode.duration_seconds %}
+                      <small>Осталось {{ episode.left_label }}</small>
                       <progress aria-label="Позиция просмотра" value="{{ episode.position_seconds }}" max="{{ episode.duration_seconds }}"></progress>
                     {% endif %}
                   </span>

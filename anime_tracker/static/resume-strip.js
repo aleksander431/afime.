@@ -40,8 +40,9 @@
     event.preventDefault();
     if (panel.hasAttribute("aria-busy")) return;
 
+    if (form.querySelector("[data-clear-all]") && !confirm("Скрыть все тайтлы с главной, включая те, которые не видны? Прогресс сохранится.")) return;
     const track = strip();
-    const index = Array.from(track.children).indexOf(form.closest("li"));
+    const index = track ? Array.from(track.children).indexOf(form.closest("li")) : -1;
     panel.setAttribute("aria-busy", "true");
     status.textContent = "";
     try {
@@ -59,7 +60,7 @@
       const updated = template.content.querySelector("[data-resume-content]");
       if (!updated) throw new Error("Invalid resume fragment");
 
-      const left = track.scrollLeft;
+      const left = track?.scrollLeft || 0;
       const hadFocus = form.contains(document.activeElement);
       panel.querySelector("[data-resume-content]").replaceWith(updated);
       const current = strip();

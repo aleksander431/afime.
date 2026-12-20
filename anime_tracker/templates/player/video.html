@@ -59,7 +59,7 @@
   <details class="watch-file-picker">
     <summary>Выбрать другой файл</summary>
     {% if progress_token %}
-      <form action="{% url 'player-change-file' %}" method="post">
+      <form action="{% url 'player-change-file' %}{{ scope }}" method="post">
         {% csrf_token %}
         <input type="hidden" name="token" value="{{ progress_token }}">
         {% include "player/file_options.html" %}
@@ -77,23 +77,28 @@
       <button type="button" name="restart" disabled>Начать с начала</button>
     </p>
   {% endif %}
-  <form id="playback-progress" action="{% if progress_token %}{% url 'player-progress' %}{% else %}{% url 'player-magnet-progress' %}{% endif %}" method="post" hidden
+  {% if auto_launch and not other_position and alternate_key %}
+    <form hidden id="alternate-source" method="post" action="{% url 'player-retry-source' %}{{ scope }}">
+      {% csrf_token %}<input type="hidden" name="failed" value="{{ alternate_key }}">
+    </form>
+  {% endif %}
+  <form id="playback-progress"{% if auto_launch and not other_position %} data-auto-launch{% endif %} action="{% if progress_token %}{% url 'player-progress' %}{% else %}{% url 'player-magnet-progress' %}{% endif %}" method="post" hidden
         data-resume-at="{{ resume_at|default:0|unlocalize }}"{% if progress_token %} data-dub-url="{% url 'player-dub' %}"{% endif %}>
     {% csrf_token %}
     <input type="hidden" name="token" value="{% if progress_token %}{{ progress_token }}{% else %}{{ magnet_progress_token }}{% endif %}">
   </form>
   <p id="playback-status" role="status" hidden></p>
   {% if has_next %}
-    <form id="next-episode" data-player-next method="post" action="{% url 'player-next' %}" {% if not episode_watched %}hidden{% endif %}>
+    <form id="next-episode" data-player-next method="post" action="{% url 'player-next' %}{{ scope }}" {% if not episode_watched %}hidden{% endif %}>
       {% csrf_token %}
       <input type="hidden" name="token" value="{{ progress_token }}">
       <button type="submit">Следующая серия</button>
     </form>
   {% endif %}
-  {% if magnet_next %}<a class="catalog-button" href="{% url 'player-watch' magnet_next %}" data-player-next>Следующая серия</a>{% endif %}
+  {% if magnet_next %}<a class="catalog-button" href="{% url 'player-watch' magnet_next %}{{ scope }}" data-player-next>Следующая серия</a>{% endif %}
   <script defer data-player-module src="{% static 'playback.js' %}"></script>
 {% elif episode_max %}
-  <form method="post" action="{% url 'player-bind' index %}">
+  <form method="post" action="{% url 'player-bind' index %}{{ scope }}">
     {% csrf_token %}
     <label for="episode-number">Номер серии для сохранения прогресса</label>
     <input id="episode-number" type="number" name="number" min="1" max="{{ episode_max }}" required>

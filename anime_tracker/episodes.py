@@ -148,7 +148,11 @@ def change(request, anime_id):
     from_list = request.POST.get("back") == "list"
     if request.headers.get("X-Afime-Fragment") == "episodes":
         context = panel_context(request.user, anime, request.POST.get("episode_page"))
-        response = render(request, "library/episodes.html", {**context, "episode_error": error}, status=status)
+        from .playback import detail_resume
+        response = render(request, "library/episodes.html", {
+            **context, "episode_error": error, "refresh_actions": True,
+            "resume_episode": detail_resume(request.user, anime),
+        }, status=status)
         response.headers["X-Afime-Fragment"] = "episodes"
         return response
     if status == 200:

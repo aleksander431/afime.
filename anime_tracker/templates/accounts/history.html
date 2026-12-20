@@ -1,0 +1,35 @@
+{% extends "catalog/base.html" %}
+{% block title %}История просмотра · afime{% endblock %}
+{% block content %}
+  <div class="section-heading"><h1>История просмотра</h1><a href="{% url 'account' %}">Профиль</a></div>
+  <nav class="catalog-tabs" aria-label="Период статистики">
+    {% for key, label in periods %}<a href="?period={{ key }}"{% if period == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <dl class="history-stats">
+    <div><dt>Время просмотра ≈</dt><dd>{{ hours }} ч {{ minutes }} мин</dd></div>
+    <div><dt>Тайтлов</dt><dd>{{ titles }}</dd></div>
+    <div><dt>Серий и фильмов</dt><dd>{{ episodes }}</dd></div>
+    <div><dt>Средняя оценка за всё время</dt><dd>{{ rating|floatformat:1|default:"—" }}</dd></div>
+  </dl>
+  {% if genres %}<p>Частые жанры — {{ genres|join:", " }}</p>{% endif %}
+  {% if studios %}<p>Частые озвучки — {{ studios|join:", " }}</p>{% endif %}
+  {% for visit in page %}
+    {% ifchanged visit.updated_at|date:"Y-m-d" %}<h2>{{ visit.updated_at|date:"j E Y" }}</h2>{% endifchanged %}
+    <article class="history-row">
+      {% include "catalog/thumb.html" with anime=visit.anime only %}
+      <div><a href="{% url 'anime-detail' visit.anime_id %}">{{ visit.anime.title }}</a>
+      <small>{{ visit.updated_at|time:"H:i" }} · Серия {{ visit.number }} · {{ visit.position_label }}{% if visit.dub %} · {{ visit.dub }}{% endif %}</small></div>
+      <form method="post" action="{% if visit.resume_id %}{% url 'player-resume' visit.resume_id %}?ctx=new{% else %}{% url 'anime-watch' visit.anime_id %}?episode={{ visit.number }}{% endif %}">
+        {% csrf_token %}
+        {% with label=visit.resume_id|yesno:"Продолжить,Смотреть" %}
+          <button class="icon-action icon-primary" aria-label="{{ label }} · {{ visit.anime.title }}, серия {{ visit.number }}" title="{{ label }}">{% include "icon.html" with icon="play" only %}</button>
+        {% endwith %}
+      </form>
+      <form method="post" action="{% url 'history-forget' visit.pk %}">{% csrf_token %}<button class="icon-action" aria-label="Убрать запись из истории" title="Убрать из истории">{% include "icon.html" with icon="close" only %}</button></form>
+    </article>
+  {% empty %}<p>За этот период просмотров пока нет. История пополняется при воспроизведении серий из каталога.</p>{% endfor %}
+  <nav class="catalog-pagination">
+    {% if page.has_previous %}<a href="?period={{ period }}&amp;page={{ page.previous_page_number }}" class="icon-action" aria-label="Назад" title="Назад">{% include "icon.html" with icon="back" only %}</a>{% endif %}
+    {% if page.has_next %}<a href="?period={{ period }}&amp;page={{ page.next_page_number }}" class="icon-action" aria-label="Дальше" title="Дальше">{% include "icon.html" with icon="forward" only %}</a>{% endif %}
+  </nav>
+{% endblock %}

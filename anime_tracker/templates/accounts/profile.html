@@ -11,6 +11,7 @@
     <div>
       <h1>Мой аккаунт</h1>
       <p>{{ user.get_username }}</p>
+      <a href="{% url 'history' %}">История и статистика</a>
     </div>
     <form class="account-logout" method="post" action="{% url 'logout' %}">
       {% csrf_token %}
@@ -29,10 +30,24 @@
         <form method="post" action="{% url 'playback-preference' %}">
           {% csrf_token %}
           <label class="account-switch">
-            <span>Отмечать серию просмотренной в конце видео</span>
+            <span>Отмечать серию просмотренной автоматически</span>
             <input type="checkbox" name="mark_on_end" value="1" role="switch"{% if mark_on_end %} checked{% endif %}>
             <span class="account-switch-track" aria-hidden="true"></span>
           </label>
+          <div class="playback-options">
+            <label>Когда отмечать<select name="mark_percent">
+              {% for value, label in choices.mark_percent %}<option value="{{ value }}"{% if playback.mark_percent == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select></label>
+            <label>Качество<select name="quality">
+              {% for value, label in choices.quality %}<option value="{{ value }}"{% if playback.quality == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select></label>
+            <label>Видеокодек<select name="codec">
+              {% for value, label in choices.codec %}<option value="{{ value }}"{% if playback.codec == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select></label>
+            <label>Озвучка по умолчанию<select name="studio">
+              {% for value, label in choices.studio %}<option value="{{ value }}"{% if playback.studio == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select></label>
+          </div>
           <button class="account-save" type="submit" aria-label="Сохранить настройки просмотра">Сохранить</button>
         </form>
       </section>

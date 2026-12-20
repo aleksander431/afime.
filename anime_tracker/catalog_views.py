@@ -1,10 +1,10 @@
 from django import forms
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpResponseBadRequest, QueryDict
-from django.shortcuts import render
+from django.http import Http404, HttpResponseBadRequest, JsonResponse, QueryDict
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_safe
+from django.views.decorators.http import require_POST, require_safe
 
 from . import catalog, episodes, library, playback, schedule, shikimori
 from .models import Anime, CatalogGenre, ListEntry, ViewingStatus
@@ -16,6 +16,8 @@ TABS = (
     (Anime.Status.RELEASED, "Завершённые"),
     ("all", "Все"),
 )
+
+
 class CatalogFilters(forms.Form):
     q = forms.CharField(
         label="Название аниме", max_length=150, required=False,
@@ -42,17 +44,27 @@ class CatalogFilters(forms.Form):
     dated = forms.BooleanField(label="С датой премьеры", required=False)
     page = forms.IntegerField(min_value=1, max_value=1000, required=False, widget=forms.HiddenInput)
 
+    include = forms.MultipleChoiceField(label="Обязательные жанры", required=False, widget=forms.CheckboxSelectMultiple)
+    exclude = forms.MultipleChoiceField(label="Исключить жанры", required=False, widget=forms.CheckboxSelectMultiple)
+
     def clean(self):
         cleaned = super().clean()
         if cleaned.get("season") and not cleaned.get("year"):
             self.add_error("year", "Укажи год для выбранного сезона.")
+        required = set(cleaned.get("include", []))
+        if cleaned.get("genre"):
+            required.add(str(cleaned["genre"]))
+        if required.intersection(cleaned.get("exclude", [])):
+            self.add_error("exclude", "Один и тот же жанр нельзя выбрать и исключить.")
         return cleaned
 
     def load_genre_choices(self):
         choices = sorted(CatalogGenre.objects.values_list("pk", "name"), key=lambda item: item[1].casefold())
-        selected = self.cleaned_data.get("genre")
+        selected = getattr(self, "cleaned_data", {}).get("genre")
         if selected and not any(genre_id == selected for genre_id, _ in choices):
             choices.append((selected, f"Жанр №{selected}"))
+        self.fields["include"].choices = choices
+        self.fields["exclude"].choices = choices
         self.fields["genre"].widget.choices = [("", "Любой"), *choices]
 
 
@@ -60,7 +72,10 @@ def params_for(filters):
     params = QueryDict(mutable=True)
     for key, value in filters.items():
         if value and key != "page":
-            params[key] = value
+            if isinstance(value, list):
+                params.setlist(key, value)
+            else:
+                params[key] = value
     return params
 
 
@@ -95,6 +110,8 @@ def browse(request):
     listing = catalog.Listing([])
     status = Anime.Status.ONGOING
     page = 1
+    if request.GET.get("include") or request.GET.get("exclude"):
+        form.load_genre_choices()
     valid = form.is_valid()
     filters = form.cleaned_data
     if valid:
@@ -107,15 +124,25 @@ def browse(request):
         season_filter = f"{season}_{year}" if season else str(year) if year else None
         if dated and not season_filter:
             season_filter = "1900_2100"
+        primary = str(filters["genre"]) if filters["genre"] else next(iter(filters["include"]), None)
         listing = catalog.list_animes({
             "page": page,
             "order": filters["order"] or ("aired_on" if status == Anime.Status.ANONS else "popularity"),
             "kind": filters["kind"] or None,
             "status": status if status != "all" else None,
             "season": season_filter,
-            "genre": str(filters["genre"]) if filters["genre"] else None,
+            "genre": primary,
             "search": search or None,
         }, dated=dated, sort_search=bool(search and filters["order"]))
+
+        wanted = set(map(int, filters["include"]))
+        blocked = set(map(int, filters["exclude"]))
+        if wanted or blocked:
+            def matches(anime):
+                genres = {g["id"] for g in anime.genres}
+                return wanted <= genres and not blocked.intersection(genres)
+
+            listing.animes = [item for item in listing.animes if matches(item)]
 
     personal_statuses = dict(ListEntry.objects.filter(
         user=request.user, anime_id__in=[anime.pk for anime in listing.animes],
@@ -140,7 +167,9 @@ def browse(request):
         "listing": listing,
         "tabs": tabs,
         "status": status,
-        "filters_in_use": not valid or any(filters.get(key) for key in ("kind", "genre", "year", "season", "dated")),
+        "filters_in_use": not valid or any(
+            filters.get(key) for key in ("kind", "genre", "include", "exclude", "year", "season", "dated")
+        ),
         "next_page": next_page,
     }, status=503 if listing.problem == catalog.OUTAGE and listing.fetched_at is None else 200)
 
@@ -165,3 +194,16 @@ def detail(request, anime_id):
             **(library.personal_context(request.user, anime) if anime else {}),
             **(episodes.panel_context(request.user, anime, request.GET.get("episodes_page")) if anime else {}),
         }, status=200 if anime else 503)
+
+
+@never_cache
+@login_required
+@require_POST
+def plan(request, anime_id):
+    anime = get_object_or_404(Anime, pk=anime_id)
+    entry, _ = ListEntry.objects.get_or_create(
+        user=request.user, anime=anime, defaults={"status": ViewingStatus.PLANNED},
+    )
+    if request.headers.get("X-Afime-Fragment") == "plan":
+        return JsonResponse({"status": entry.get_status_display()})
+    return redirect("anime-detail", anime_id=anime.pk)

@@ -766,3 +766,21 @@
   gap: .75rem;
   margin-bottom: 1rem;
 }
+
+.catalog-filter-sidebar .multi-filter { margin-top: .7rem; }
+.catalog-filter-sidebar .multi-filter summary { font-size: .88rem; font-weight: 600; color: var(--accent); }
+.multi-filter > div { max-height: 12rem; overflow-y: auto; padding-block: .4rem; }
+.multi-filter label { display: flex; gap: .4rem; align-items: center; padding-block: .15rem; min-height: 2rem; cursor: pointer; }
+.filter-presets, [data-saved-filters], [data-saved-filters] span { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; font-size: .85rem; }
+.filter-presets { margin-block: .55rem; overflow-wrap: anywhere; }
+[data-saved-filters] span { background: var(--accent-panel); padding-inline: .5rem; border-radius: .6rem; }
+.multi-filter input[type=checkbox] { flex: none; width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+[data-saved-filters] button { min-width: 2rem; min-height: 2rem; text-decoration: none; }
+.anime-card { position: relative; }
+.quick-plan { position: absolute; inset: .38rem auto auto .38rem; }
+.quick-plan button.icon-action { background: #102224ed; color: var(--accent); width: 40px; height: 40px; }
+.quick-plan button.icon-action:hover { border-color: var(--accent); }
+.quick-plan button.icon-action:disabled { background: var(--accent); color: var(--accent-ink); opacity: 1; }
+@media (min-width: 49.01rem) {
+  .catalog-filter-sidebar { max-height: calc(100dvh - 2rem); overflow-y: auto; scrollbar-width: thin; }
+}

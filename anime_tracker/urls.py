@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
+from django.views.generic import TemplateView
 
 from . import history
 from . import (
@@ -11,6 +12,8 @@ from .views import dismiss_resume, health, home
 
 
 urlpatterns = [
+    path("offline-worker.js", TemplateView.as_view(template_name="offline-worker.js", content_type="text/javascript")),
+    path("catalog/<int:anime_id>/plan/", catalog_views.plan, name="plan"),
     path("history/", history.history, name="history"),
     path("history/<int:pk>/forget/", history.forget, name="history-forget"),
     path("player/retry-source/", player.retry_source, name="player-retry-source"),

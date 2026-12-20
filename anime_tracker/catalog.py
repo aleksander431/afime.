@@ -81,7 +81,7 @@ def publish_page(rows, now):
 
 def list_animes(variables, dated=False, sort_search=False):
     fingerprint = json.dumps(
-        [settings.SHIKIMORI_GRAPHQL_URL, variables, dated, sort_search], sort_keys=True,
+        [settings.SHIKIMORI_GRAPHQL_URL, shikimori.LIST_QUERY, variables, dated, sort_search], sort_keys=True,
     )
     key = hashlib.sha256(fingerprint.encode()).hexdigest()
     stored = CatalogPage.objects.filter(pk=key).first()

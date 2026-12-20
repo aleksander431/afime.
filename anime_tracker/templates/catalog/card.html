@@ -12,4 +12,5 @@
       {% endif %}
     </div>
   </a>
+  {% if quick and not anime.card_list_status %}{% include "catalog/plan.html" %}{% endif %}
 </li>

@@ -11,7 +11,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import IntegrationCheck
+from .models import IntegrationCheck, SyncState
 
 
 KEY = "test-only-private-key"
@@ -50,6 +50,19 @@ class IntegrationTests(TestCase):
         self.transport = self.enterContext(patch(
             "anime_tracker.integrations.opener.open", side_effect=self.respond,
         ))
+
+    @patch("anime_tracker.integration_admin.disk_usage")
+    def test_server_status_survives_disk_error(self, usage):
+        usage.return_value.free = 1024
+        usage.return_value.total = 4096
+        SyncState.objects.create(name="release-check", failures=2)
+        response = self.client.get(self.url)
+        self.assertContains(response, "release-check")
+        self.assertContains(response, "<td>2</td>")
+        self.assertContains(response, "свободно")
+        usage.side_effect = OSError()
+        self.assertContains(self.client.get(self.url), "нет данных")
+        self.transport.assert_not_called()
 
     def respond(self, request, timeout):
         url = urlsplit(request.full_url)

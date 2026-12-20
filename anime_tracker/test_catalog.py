@@ -51,6 +51,40 @@ class CatalogTests(TestCase):
         self.client.force_login(self.user)
         self.api = self.enterContext(patch("anime_tracker.shikimori.opener.open"))
 
+    def test_genre_intersection_exclusions_and_paging(self):
+        comedy = {**GENRE, "id": "9", "russian": "Комедия"}
+        action = {**GENRE, "id": "10", "russian": "Боевик"}
+        self.api.return_value = api_response([], genres=[GENRE, comedy, action])
+        self.client.get(reverse("catalog"))
+        self.api.return_value = api_response([
+            anime_row(1, genres=[GENRE, comedy]),
+            anime_row(2, genres=[GENRE, comedy, action]),
+            *[anime_row(i, genres=[GENRE]) for i in range(3, PAGE_SIZE + 1)],
+        ])
+        response = self.client.get(reverse("catalog"), {"include": [8, 9], "exclude": 10})
+        self.assertEqual(self.request_variables()["genre"], "8")
+        self.assertEqual([a.pk for a in response.context["listing"].animes], [1])
+        self.assertIn("include=8&include=9&exclude=10", response.context["next_page"])
+        self.assertContains(response, 'data-plan="1"')
+        conflict = self.client.get(reverse("catalog"), {"include": 8, "exclude": 8})
+        self.assertContains(conflict, "Один и тот же жанр нельзя выбрать и исключить")
+        self.assertEqual(self.api.call_count, 2)
+
+    def test_plan_is_personal_post_only_and_preserves_existing_status(self):
+        self.api.return_value = api_response([anime_row()])
+        self.client.get(reverse("catalog"))
+        url = reverse("plan", args=[54492])
+        other = get_user_model().objects.create_user(username="other-reader")
+        ListEntry.objects.create(user=other, anime_id=54492, status="watching")
+        self.assertEqual(self.client.get(url).status_code, 405)
+        response = self.client.post(url, HTTP_X_AFIME_FRAGMENT="plan")
+        self.assertEqual(response.json(), {"status": "Запланировано"})
+        self.assertEqual(ListEntry.objects.get(user=self.user).status, "planned")
+        self.client.force_login(other)
+        self.client.post(url)
+        self.assertEqual(ListEntry.objects.get(user=other).status, "watching")
+        self.assertNotContains(self.client.get(reverse("catalog")), 'data-plan="54492"')
+
     def request_variables(self):
         return json.loads(self.api.call_args.args[0].data)["variables"]
 

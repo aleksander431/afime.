@@ -1,3 +1,5 @@
+from shutil import disk_usage
+
 from django.contrib.admin import AdminSite
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
@@ -7,6 +9,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
 from . import integrations
+from .models import SyncState
 
 
 class TrackerAdminSite(AdminSite):
@@ -25,8 +28,14 @@ class TrackerAdminSite(AdminSite):
         if request.method == "POST":
             integrations.check_integrations()
             return redirect("admin:integrations")
+        try:
+            disk = disk_usage(".")
+        except OSError:
+            disk = None
         return TemplateResponse(request, "admin/integrations.html", {
             **self.each_context(request),
             "title": "Интеграции",
+            "disk": disk,
+            "sync_states": SyncState.objects.order_by("name"),
             "rows": integrations.snapshots(),
         })

@@ -304,7 +304,12 @@
         && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) <= 24) {
       previousTap = undefined;
       clearTimeout(playbackClickTimer);
-      toggleFullscreen();
+      const rect = video.getBoundingClientRect();
+      const fraction = (event.clientX - rect.left) / rect.width;
+      if (!inRoom && (fraction < .32 || fraction > .68) && Number.isFinite(video.duration)) {
+        video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + (fraction < .32 ? -10 : 10)));
+        showControls();
+      } else toggleFullscreen();
     } else {
       previousTap = { time: lastTouch, x: event.clientX, y: event.clientY };
     }

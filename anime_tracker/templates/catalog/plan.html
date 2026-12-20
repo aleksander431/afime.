@@ -1,0 +1,8 @@
+<form class="quick-plan" method="post" action="{% url 'plan' anime.pk %}" data-plan="{{ anime.pk }}">
+  {% csrf_token %}<button class="icon-action" title="Добавить в запланированное" aria-label="Запланировать просмотр «{{ anime.title }}»">
+    <svg class="action-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+      <path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5z"/>
+      <path data-plan-mark d="M9 10h6m-3-3v6"/>
+    </svg>
+  </button>
+</form>

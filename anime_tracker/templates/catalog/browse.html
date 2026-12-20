@@ -3,6 +3,7 @@
 {% block title %}Каталог аниме · afime{% endblock %}
 {% block extra_head %}
   {{ block.super }}
+  <script src="{% static 'plan.js' %}" defer></script>
   <script src="{% static 'catalog-filters.js' %}" defer></script>
   <script src="{% static 'catalog-scroll.js' %}" defer></script>
 {% endblock %}
@@ -14,6 +15,10 @@
         <div>{{ form.q.label_tag }}{{ form.q }}</div>
         <div>{{ form.order.label_tag }}{{ form.order }}</div>
         <button type="submit" form="catalog-filters" class="icon-action icon-primary" aria-label="Найти" title="Найти">{% include "icon.html" with icon="search" only %}</button>
+      </div>
+      <div class="filter-presets" data-presets="{{ user.pk }}" hidden>
+        <button type="button" class="notice-link" data-save-filter>Сохранить фильтры</button>
+        <div data-saved-filters></div>
       </div>
       <nav class="catalog-tabs" aria-label="Статус аниме">
         {% for label, url, selected in tabs %}
@@ -27,11 +32,17 @@
       <details open{% if not filters_in_use %} data-collapse-on-mobile{% endif %}>
         <summary>Фильтры</summary>
         <div class="catalog-fields">
-          <div>{{ form.genre.label_tag }}{{ form.genre }}</div>
+          {% if form.genre.value %}<div>{{ form.genre.label_tag }}{{ form.genre }}</div>{% endif %}
           <div>{{ form.kind.label_tag }}{{ form.kind }}</div>
           <div>{{ form.year.label_tag }}{{ form.year }}</div>
           <div>{{ form.season.label_tag }}{{ form.season }}</div>
         </div>
+        <details class="multi-filter"{% if form.include.value %} open{% endif %}>
+          <summary>Обязательные жанры{% if form.include.value %} · {{ form.include.value|length }}{% endif %}</summary>{{ form.include }}
+        </details>
+        <details class="multi-filter"{% if form.exclude.value %} open{% endif %}>
+          <summary>Исключить жанры{% if form.exclude.value %} · {{ form.exclude.value|length }}{% endif %}</summary>{{ form.exclude }}
+        </details>
         {% if status == 'anons' %}
           <label class="catalog-dated">{{ form.dated }} {{ form.dated.label }}</label>
         {% endif %}

@@ -1,5 +1,5 @@
 <ul class="anime-grid" data-catalog-items>
-  {% for anime in listing.animes %}{% include "catalog/card.html" with anime=anime only %}{% endfor %}
+  {% for anime in listing.animes %}{% include "catalog/card.html" with anime=anime quick=True %}{% endfor %}
 </ul>
 {% include "catalog/more.html" with next_page=next_page fragment_name="catalog" only %}
 {% if fragment and listing.problem %}<p data-catalog-warning hidden>{{ listing.problem }}</p>{% endif %}

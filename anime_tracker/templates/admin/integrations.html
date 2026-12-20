@@ -3,6 +3,23 @@
   <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Главная</a> &rsaquo; Интеграции</div>
 {% endblock %}
 {% block content %}
+  <section class="module" style="max-width: 72rem">
+    <h2>Состояние сервера</h2>
+    <p>Диск приложения · {% if disk %}свободно <strong>{{ disk.free|filesizeformat }}</strong> из {{ disk.total|filesizeformat }}{% else %}нет данных{% endif %}</p>
+    <div style="overflow-x: auto">
+      <table style="width: 100%">
+        <thead><tr><th>Синхронизация</th><th>Последний успех</th><th>Ошибок подряд</th><th>Следующая попытка</th></tr></thead>
+        <tbody>
+          {% for state in sync_states %}
+            <tr><th>{{ state.name }}</th><td>{{ state.last_success_at|date:"d.m.Y H:i T"|default:"—" }}</td>
+              <td>{{ state.failures }}</td><td>{{ state.next_attempt_at|date:"d.m.Y H:i T"|default:"—" }}</td></tr>
+          {% empty %}
+            <tr><td colspan="4">Синхронизация ещё не запускалась</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
   <form method="post" style="margin-bottom: 1rem;">
     {% csrf_token %}
     <input type="submit" value="Проверить подключения">

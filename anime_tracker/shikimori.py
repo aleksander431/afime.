@@ -49,7 +49,9 @@ query Catalog(
     animes(
         page: $page, limit: $limit, order: $order, kind: $kind, status: $status,
         season: $season, genre: $genre, search: $search
-    ) { """ + ANIME_FIELDS + """ }
+    ) { """ + ANIME_FIELDS + """
+        genres { id name russian kind }
+    }
     genres(entryType: Anime) @include(if: $includeGenres) { id name russian kind }
 }
 """

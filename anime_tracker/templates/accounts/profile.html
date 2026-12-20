@@ -88,6 +88,11 @@
     </div>
 
     <div class="account-tools">
+      <section class="account-panel" data-install-panel aria-labelledby="install-heading">
+        <h2 id="install-heading">Установка afime</h2>
+        <p class="account-hint" data-install-help>На Android выберите «Установить приложение» в меню браузера. На iPhone откройте в Safari «Поделиться» → «На экран Домой».</p>
+        <button class="account-save" type="button" data-install hidden>Установить приложение</button>
+      </section>
       <section class="account-panel" aria-labelledby="account-data-heading">
         <h2 id="account-data-heading">Мои данные</h2>
         <a class="account-link" href="{% url 'account-data' %}">Экспорт и восстановление данных <span aria-hidden="true">›</span></a>

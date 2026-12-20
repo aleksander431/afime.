@@ -17,6 +17,89 @@
   const countdown = overlay.querySelector("[data-countdown]");
   const cancelNext = overlay.querySelector("[data-cancel-next]");
   const personalNext = inRoom ? null : document.querySelector("[data-player-next]");
+  const menu = controls.querySelector("details");
+  document.addEventListener("click", event => {
+    if (!menu.contains(event.target)) menu.open = false;
+  }, { signal });
+  menu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.open) {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  });
+  function setting(name, apply) {
+    const select = controls.querySelector("[data-" + name + "]");
+    if (!select) return;
+    const saved = player.preference(name);
+    if ([...select.options].some(option => option.value === saved)) select.value = saved;
+    apply(select.value);
+    select.addEventListener("change", () => {
+      player.preference(name, select.value);
+      apply(select.value);
+    });
+  }
+  setting("cue-size", value => video.style.setProperty("--cue-size", value + "%"));
+  setting("cue-color", value => video.style.setProperty("--cue-color", value));
+  if (!inRoom) {
+    setting("speed", value => { video.defaultPlaybackRate = video.playbackRate = Number(value); });
+    controls.querySelector("[data-skip]").onclick = () => {
+      if (Number.isFinite(video.duration)) video.currentTime = Math.min(video.duration, video.currentTime + 90);
+      menu.open = false;
+    };
+    const cinema = controls.querySelector("[data-cinema]");
+    const layout = theater.closest(".watch-layout");
+    function updateCinema() {
+      const active = layout.classList.contains("cinema");
+      setButtonState(cinema, active, active ? "Выйти из режима кинотеатра" : "Режим кинотеатра");
+    }
+    updateCinema();
+    cinema.onclick = () => {
+      layout.classList.toggle("cinema");
+      updateCinema();
+      menu.open = false;
+      theater.scrollIntoView({block: "center"});
+    };
+    const pip = controls.querySelector("[data-pip]");
+    pip.hidden = !(document.pictureInPictureEnabled && video.requestPictureInPicture);
+    for (const event of ["enterpictureinpicture", "leavepictureinpicture"]) {
+      video.addEventListener(event, () => {
+        const active = event === "enterpictureinpicture";
+        setButtonState(pip, active, active ? "Вернуть видео в плеер" : "Картинка в картинке");
+      });
+    }
+    pip.onclick = async () => {
+      menu.open = false;
+      try {
+        if (document.pictureInPictureElement) await document.exitPictureInPicture();
+        else await video.requestPictureInPicture();
+      } catch { player.message("Браузер не разрешил открыть отдельное окно."); }
+    };
+    const sleep = controls.querySelector("[data-sleep]");
+    let timer;
+    function schedule() {
+      clearTimeout(timer);
+      const left = player.sleepUntil - Date.now();
+      if (left > 0) {
+        sleep.value = player.sleepMinutes;
+        timer = setTimeout(() => {
+          cancelled = true;
+          stopCountdown();
+          video.pause();
+          sleep.value = "0";
+          player.sleepUntil = 0;
+          player.message("Таймер сна остановил воспроизведение.");
+          setTimeout(() => { if (!signal.aborted) player.message(""); }, 3500);
+        }, left);
+      }
+    }
+    sleep.onchange = () => {
+      player.sleepMinutes = sleep.value;
+      player.sleepUntil = Date.now() + Number(sleep.value) * 60000;
+      schedule();
+    };
+    signal.addEventListener("abort", () => clearTimeout(timer), {once: true});
+    schedule();
+  }
   let lastVolume = 1;
   let controlsTimer;
   let playbackClickTimer;
@@ -104,6 +187,7 @@
   }
 
   function updateClock(position) {
+    seek.style.setProperty("--fill", (video.duration ? 100 * position / video.duration : 0) + "%");
     const time = timeLabel(position);
     const total = Number.isFinite(video.duration) && video.duration > 0 ? timeLabel(video.duration) : "";
     clock.textContent = total ? `${time} / ${total}` : time;
@@ -126,6 +210,7 @@
     if (video.volume > 0) lastVolume = video.volume;
     const muted = video.muted || video.volume === 0;
     volume.value = muted ? "0" : String(Math.round(video.volume * 100));
+    volume.style.setProperty("--fill", volume.value + "%");
     setButtonState(sound, muted, muted ? "Включить звук" : "Выключить звук");
   }
 
@@ -198,6 +283,7 @@
   let previousTap;
   let lastTouch = -Infinity;
   video.addEventListener("click", event => {
+    if (menu.open) return;
     const fromTouch = event.timeStamp - lastTouch < touchClickWindow;
     if (event.button !== 0 || (fromTouch ? !previousTap : event.detail > 1)) return;
     clearTimeout(playbackClickTimer);

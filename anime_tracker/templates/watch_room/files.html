@@ -18,13 +18,25 @@
     {% else %}
       <input type="hidden" name="candidate" value="{{ candidate_id }}">
     {% endif %}
-    <label for="room-file">Видеофайл для общего просмотра</label>
-    <select id="room-file" name="file" required>
-      {% for index, file in files.items %}<option value="{{ index }}"{% if index == selected_file %} selected{% endif %}>{{ file.path }}</option>{% endfor %}
-    </select>
-    <div class="room-file-actions">
-      <button type="submit"{% if has_next %} class="room-file-choice"{% endif %}>Открыть для всех</button>
-      {% if has_next %}<button type="submit" name="next" value="1">Следующая серия</button>{% endif %}
+    <div class="room-series-heading">
+      <h2>{% if candidate_id %}Новая раздача{% else %}Серии{% endif %}</h2>
+      <span>{{ files|length }}</span>
+    </div>
+    {% if has_next %}
+      <button class="room-next" type="submit" name="next" value="1">Следующая серия
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l11-7z M17 5h2v14h-2z"/></svg>
+      </button>
+    {% endif %}
+    <small>Выберите серию для всех участников</small>
+    <div class="room-series" role="group" aria-label="Серии">
+      {% for index, file in files.items %}
+        <button type="submit" name="file" value="{{ index }}"{% if index == selected_file %} aria-current="true" disabled{% endif %}
+                title="{{ file.path }}" aria-label="Открыть для всех · {{ file.path }}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v18l15-9z"/></svg>
+          <bdi>{{ file.series_title }}</bdi>
+          {% if file.series_title != file.name %}<span>{{ file.name }}</span>{% endif %}
+        </button>
+      {% endfor %}
     </div>
   </form>
 {% endif %}

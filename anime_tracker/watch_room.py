@@ -48,6 +48,14 @@ def current_room():
     return WatchRoom.objects.filter(pk=ROOM_ID).first() or WatchRoom(pk=ROOM_ID)
 
 
+def series_title(name):
+    label = playback.episode_label(name)
+    if not label:
+        return name
+    season, number = label
+    return f"Сезон {season} · Серия {number}" if season is not None else f"Серия {number}"
+
+
 def room_magnet(room):
     return f"magnet:?xt=urn:btih:{room.info_hash}" if room.info_hash else ""
 
@@ -91,6 +99,7 @@ def index(request):
         "has_candidate": bool(request.session.get(CANDIDATE)), "room_magnet": room_magnet(room),
     }
     if room.media_revision:
+        context["current_title"] = series_title(room.file_name)
         context["token"] = player.stream_token(request, room.info_hash, room.file_index, room.file_name, room.content_type)
         if room.content_type == "video/x-matroska":
             context["mkv"] = mkv_player.media_token(request, room.info_hash, room.file_index, room.external_audio)
@@ -248,6 +257,8 @@ def files(request):
     videos = media_services.video_files(stats)
     if not videos:
         return render(request, "watch_room/files.html", {"error": "В раздаче нет поддерживаемых видеофайлов."})
+    for file in videos.values():
+        file["series_title"] = series_title(file["name"])
     context = {"files": player.sorted_files({"files": videos})}
     if active:
         context.update(

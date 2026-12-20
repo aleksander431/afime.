@@ -122,6 +122,8 @@
           magnet.defaultValue = page.querySelector("#room-magnet").defaultValue;
           magnet.value = magnet.defaultValue;
         }
+        const current = room.querySelector("[data-current-file]");
+        current.replaceWith(page.querySelector("[data-current-file]"));
         snapshot = undefined;
         bindVideo();
         files.replaceChildren(...page.querySelector("#room-files").childNodes);
@@ -296,6 +298,11 @@
       if (!response.ok) throw new Error("Torrent metadata unavailable");
       if (media !== pageMedia) return;
       files.innerHTML = response.body;
+      const active = files.querySelector("[aria-current]");
+      if (active) {
+        const list = active.parentElement;
+        list.scrollTop = active.offsetTop - (list.clientHeight - active.offsetHeight) / 2;
+      }
       applyState();
     } catch {
       if (media !== pageMedia) return;

@@ -19,14 +19,22 @@
         </div>
       {% endif %}
       <aside class="watch-sidebar room-sidebar" aria-label="Видео для комнаты">
-        <h2>Выбрать видео</h2>
-        <form class="room-source" method="post" action="{% url 'watch-room-prepare' %}">
-          {% csrf_token %}
-          <label for="room-magnet">Magnet-ссылка</label>
-          <input id="room-magnet" name="magnet" type="text" inputmode="url" placeholder="magnet:?xt=urn:btih:…"
-                 value="{{ room_magnet }}" maxlength="{{ magnet_max_length }}" autocomplete="off" spellcheck="false" required>
-          <button type="submit">Загрузить список файлов</button>
-        </form>
+        {% if token %}
+          <div class="room-current">
+            <small>Сейчас смотрим</small>
+            <strong data-current-file title="{{ room.file_name }}">{{ current_title }}</strong>
+          </div>
+        {% endif %}
+        <details class="room-release" {% if not token and not has_candidate %}open{% endif %}>
+          <summary>{% if token or has_candidate %}Сменить раздачу{% else %}Добавить раздачу{% endif %}</summary>
+          <form class="room-source" method="post" action="{% url 'watch-room-prepare' %}">
+            {% csrf_token %}
+            <label for="room-magnet">Magnet-ссылка</label>
+            <input id="room-magnet" name="magnet" type="text" inputmode="url" placeholder="magnet:?xt=urn:btih:…"
+                   value="{{ room_magnet }}" maxlength="{{ magnet_max_length }}" autocomplete="off" spellcheck="false" required>
+            <button type="submit">Показать серии</button>
+          </form>
+        </details>
         <div id="room-files" data-url="{% url 'watch-room-files' %}" aria-live="polite">
           {% if has_candidate or room.media_revision %}<p data-room-pending>Получаем список файлов…</p>{% endif %}
         </div>

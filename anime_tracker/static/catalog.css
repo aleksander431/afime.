@@ -380,6 +380,62 @@
 .player video::cue { color: var(--cue-color, white); font-size: var(--cue-size, 100%); }
 .watch-layout.watch-layout-playing.cinema:has(.watch-sidebar > *) { grid-template-columns: 1fr; }
 .cinema .watch-screen video { max-height: 85vh; }
+.room-release summary { font-weight: 650; cursor: pointer; }
+#watch-room .room-sidebar, #watch-room .room-sidebar form { grid-template-columns: minmax(0, 1fr); }
+#watch-room .room-sidebar { gap: .75rem; max-height: none; overflow: visible; }
+.room-current { display: grid; gap: .2rem; }
+.room-current small, .room-release summary { color: var(--accent); font-size: .88rem; }
+.room-current strong, .room-series bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.room-release form { margin-top: .7rem; }
+.room-source input { min-width: 0; }
+.room-release summary { padding: .25rem 0; }
+.room-series-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: .75rem;
+}
+.room-series-heading span { border-radius: 1rem; background: var(--panel-raised); padding: .1rem .6rem; font-size: .85rem; }
+#room-files small, .room-series-heading span { color: var(--muted); }
+.room-series { position: relative; overflow-y: auto; max-height: clamp(10rem, 19vw, 23rem); scrollbar-width: thin; }
+.room-series button, .room-sidebar .room-next {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65rem;
+  min-height: 44px;
+  padding: .5rem .75rem;
+  font-size: .92rem;
+}
+.room-series button {
+  justify-content: start;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+.room-series button:hover { background: var(--panel-raised); }
+.room-series button:focus-visible { outline-offset: -3px; }
+.room-series svg { flex: none; }
+.room-series [aria-current] svg { fill: currentColor; }
+.room-series span {
+  margin-left: auto;
+  max-width: 45%;
+  color: var(--muted);
+  font-size: .8rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.room-series button[aria-current] { color: var(--accent); background: var(--accent-panel); opacity: 1; cursor: default; }
+@media (max-width: 48rem) {
+  .room-series { max-height: 35vh; }
+  .room-current { display: flex; align-items: baseline; gap: .6rem; }
+}
+
 .controlled-theater { position: relative; container-type: inline-size; }
 .controlled-theater video { touch-action: manipulation; }
 .video-controls {

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from uuid import uuid4
 
 from django.conf import settings
 from django.db import models
@@ -428,3 +429,15 @@ class RoomInvitation(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     room = models.ForeignKey(WatchRoom, on_delete=models.CASCADE)
     expires_at = models.DateTimeField(db_index=True)
+
+
+class CastStream(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    expires_at = models.DateTimeField(db_index=True)
+    info_hash = models.CharField(max_length=64)
+    file_index = models.PositiveIntegerField()
+    file_name = models.TextField()
+    content_type = models.CharField(max_length=128)
+    audio = models.CharField(max_length=16, blank=True)
+    external_audio = models.JSONField(default=list)

@@ -11,6 +11,7 @@
   const clock = controls.querySelector("#video-time");
   const inRoom = video.hasAttribute("data-room-player");
   const player = window.afimePlayer;
+  const output = () => video.afimeCast || video;
   const { signal } = player;
   const autoNext = controls.querySelector("[data-autonext]");
   const overlay = theater.querySelector("[data-player-next-overlay]");
@@ -43,7 +44,7 @@
   if (!inRoom) {
     setting("speed", value => { video.defaultPlaybackRate = video.playbackRate = Number(value); });
     controls.querySelector("[data-skip]").onclick = () => {
-      if (Number.isFinite(video.duration)) video.currentTime = Math.min(video.duration, video.currentTime + 90);
+      if (Number.isFinite(video.duration)) output().currentTime = Math.min(video.duration, output().currentTime + 90);
       menu.open = false;
     };
     const cinema = controls.querySelector("[data-cinema]");
@@ -84,7 +85,7 @@
         timer = setTimeout(() => {
           cancelled = true;
           stopCountdown();
-          video.pause();
+          output().pause();
           sleep.value = "0";
           player.sleepUntil = 0;
           player.message("Таймер сна остановил воспроизведение.");
@@ -207,9 +208,10 @@
   }
 
   function updateVolume() {
-    if (video.volume > 0) lastVolume = video.volume;
-    const muted = video.muted || video.volume === 0;
-    volume.value = muted ? "0" : String(Math.round(video.volume * 100));
+    const target = output();
+    if (target.volume > 0) lastVolume = target.volume;
+    const muted = target.muted || target.volume === 0;
+    volume.value = muted ? "0" : String(Math.round(target.volume * 100));
     volume.style.setProperty("--fill", volume.value + "%");
     setButtonState(sound, muted, muted ? "Включить звук" : "Выключить звук");
   }
@@ -225,8 +227,8 @@
   toggle.addEventListener("click", () => {
     clearTimeout(playbackClickTimer);
     if (inRoom) video.dispatchEvent(new Event("afime-toggle"));
-    else if (video.paused) video.play().catch(() => {});
-    else video.pause();
+    else if (output().paused) output().play().catch(() => {});
+    else output().pause();
   });
   seek.addEventListener("pointerdown", () => { dragging = true; });
   seek.addEventListener("pointerup", () => { dragging = false; });
@@ -236,25 +238,25 @@
     dragging = false;
     const position = Number(seek.value);
     if (inRoom) video.dispatchEvent(new CustomEvent("afime-seek-to", { detail: position }));
-    else video.currentTime = position;
+    else output().currentTime = position;
   });
 
   sound.addEventListener("click", () => {
-    if (video.muted || video.volume === 0) {
-      if (video.volume === 0) video.volume = lastVolume;
-      video.muted = false;
-      if (inRoom) video.dispatchEvent(new Event("afime-reconnect"));
+    if (output().muted || output().volume === 0) {
+      if (output().volume === 0) output().volume = lastVolume;
+      output().muted = false;
+      if (inRoom && !video.afimeCast) video.dispatchEvent(new Event("afime-reconnect"));
     } else {
-      video.muted = true;
+      output().muted = true;
     }
     updateVolume();
   });
   volume.addEventListener("input", () => {
     const level = Number(volume.value) / 100;
-    video.volume = level;
-    video.muted = level === 0;
+    output().volume = level;
+    output().muted = level === 0;
     updateVolume();
-    if (inRoom && level > 0) video.dispatchEvent(new Event("afime-reconnect"));
+    if (inRoom && !video.afimeCast && level > 0) video.dispatchEvent(new Event("afime-reconnect"));
   });
   const soundPreference = player.preference("sound");
   if (soundPreference) {
@@ -325,6 +327,10 @@
   updateFullscreen();
   for (const event of ["pointermove", "pointerdown", "focusin"]) theater.addEventListener(event, showControls, { signal });
   for (const event of ["play", "pause", "ended"]) video.addEventListener(event, showControls);
+  video.addEventListener("afime-cast-update", () => {
+    updateVolume();
+    showControls();
+  });
   if (inRoom) {
     video.addEventListener("afime-controls-state", event => {
       const state = event.detail;
@@ -339,15 +345,16 @@
     });
   } else {
     function updateLocalPlayback() {
-      updatePlayback({ paused: video.paused, position: video.currentTime });
-      if (atEnd !== video.ended) {
-        atEnd = video.ended;
+      const target = output();
+      updatePlayback({ paused: target.paused, position: target.currentTime });
+      if (atEnd !== target.ended) {
+        atEnd = target.ended;
         cancelled = false;
         nextFailed = false;
         updateNext();
       }
     }
-    for (const event of ["loadedmetadata", "emptied", "durationchange", "timeupdate", "play", "pause", "ended"]) {
+    for (const event of ["afime-cast-update", "loadedmetadata", "emptied", "durationchange", "timeupdate", "play", "pause", "ended"]) {
       video.addEventListener(event, updateLocalPlayback);
     }
     updateLocalPlayback();

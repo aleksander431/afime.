@@ -3,7 +3,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 from django.views.generic import TemplateView
 
-from . import history
+from . import casting, history
 from . import (
     accounts, catalog_views, data_views, episodes, library, magnet_playback, mkv_player, notifications,
     playback, player, schedule, sequel_views, watch_room,
@@ -65,6 +65,9 @@ urlpatterns = [
     path("player/next/", player.next_episode, name="player-next"),
     path("player/episode/", player.choose_episode, name="player-episode"),
     path("player/resume/<int:record_id>/", player.resume, name="player-resume"),
+    path("player/cast/", casting.start, name="cast-start"),
+    path("player/cast/<uuid:pk>/stop/", casting.stop, name="cast-stop"),
+    path("player/cast/<uuid:pk>/<path:asset>", casting.media, name="cast-media"),
     path("player/stream/<str:token>/", player.stream, name="player-stream"),
     path("player/assets/<str:filename>", mkv_player.script, name="player-script"),
     path("player/mkv/<str:token>/tracks", mkv_player.tracks, name="player-mkv-tracks"),

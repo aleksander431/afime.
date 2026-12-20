@@ -5,7 +5,10 @@
   <section class="player" id="watch-room" data-state-url="{% url 'watch-room-state' %}" data-media-revision="{{ room.media_revision|unlocalize }}">
     <div class="room-heading">
       <h1>Смотрим вместе</h1>
-      <button type="button" data-invite-open>Пригласить гостя</button>
+      <button type="button" class="icon-action icon-primary" data-invite-open
+              aria-label="Пригласить гостя" title="Пригласить гостя" aria-haspopup="dialog">
+        {% include "icon.html" with icon="user-plus" only %}
+      </button>
     </div>
     <dialog class="room-invites" aria-labelledby="invite-title">
       <div class="room-heading">
@@ -27,7 +30,6 @@
       </form>
     </dialog>
     <script defer src="{% static 'room-invites.js' %}"></script>
-    <p class="room-summary">Любой участник может выбрать видео, поставить его на паузу или перемотать для всех.</p>
     <div class="room-presence" id="room-presence" data-url="{% url 'watch-room-presence' %}" aria-live="polite" hidden>
       <strong>В комнате</strong>
       <ul aria-label="Участники комнаты" hidden></ul>

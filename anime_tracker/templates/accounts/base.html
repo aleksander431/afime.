@@ -27,18 +27,16 @@
           afime
         </a>
         {% if user.is_authenticated %}
-          {% if current != "catalog" %}
-            <form class="site-search" method="get" action="{% url 'catalog' %}" role="search" data-search-suggestions="{% url 'catalog-suggestions' %}">
-              <input type="search" name="q" aria-label="Название аниме" placeholder="Найти аниме" maxlength="150" autocomplete="off" required>
-              <button type="submit" class="icon-action" aria-label="Поиск" title="Поиск">{% include "icon.html" with icon="search" only %}</button>
-              <div class="site-search-popup" data-search-popup hidden>
-                <ul id="site-search-results" role="listbox" aria-label="Совпадения по названию"></ul>
-                <p class="site-search-status" data-search-status role="status"></p>
-                <a class="site-search-all" data-search-all href="{% url 'catalog' %}">Все результаты <span aria-hidden="true">›</span></a>
-              </div>
-            </form>
-            <script src="{% static 'search-suggestions.js' %}" defer></script>
-          {% endif %}
+          <form class="site-search" method="get" action="{% url 'catalog' %}" role="search" data-search-suggestions="{% url 'catalog-suggestions' %}">
+            <input type="search" name="q" aria-label="Название аниме" placeholder="Найти аниме" maxlength="150" autocomplete="off" required>
+            <button type="submit" class="icon-action" aria-label="Поиск" title="Поиск">{% include "icon.html" with icon="search" only %}</button>
+            <div class="site-search-popup" data-search-popup hidden>
+              <ul id="site-search-results" role="listbox" aria-label="Совпадения по названию"></ul>
+              <p class="site-search-status" data-search-status role="status"></p>
+              <a class="site-search-all" data-search-all href="{% url 'catalog' %}">Все результаты <span aria-hidden="true">›</span></a>
+            </div>
+          </form>
+          <script src="{% static 'search-suggestions.js' %}" defer></script>
           <div class="site-personal">
             {% include "notifications/nav.html" %}
             <a class="site-icon-link" href="{% url 'account' %}" aria-label="Аккаунт" title="Аккаунт"{% if current == "account" %} aria-current="page"{% endif %}>

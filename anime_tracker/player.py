@@ -635,6 +635,10 @@ def stream(request, token):
             raise Http404
         info_hash, index, name, content_type = load_stream_token(request, token)
 
+    return serve_stream(request, info_hash, index, name, content_type)
+
+
+def serve_stream(request, info_hash, index, name, content_type):
     headers = {header: request.headers[header] for header in ("Range", "If-Range") if header in request.headers}
     try:
         upstream = media_services.open_stream(info_hash, index, name, request.method, headers)

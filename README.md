@@ -30,7 +30,7 @@ afime — трекер аниме и плеер для нескольких по
 
 ## Установка на Ubuntu
 
-Скачай [afime-ubuntu.run из GitHub Releases](https://github.com/aleksander431/afime./releases/download/v0.3.11/afime-ubuntu.run), скопируй файл на сервер и запусти под своим пользователем. Пакет рассчитан на `amd64` и `arm64`. Для установки зависимостей нужен доступ к APT, для сборки контейнеров — интернет. Установщик использует существующий Docker или ставит недостающие компоненты через APT с `sudo`.
+Скачай [afime-ubuntu.run из GitHub Releases](https://github.com/aleksander431/afime./releases/download/v0.4.0/afime-ubuntu.run), скопируй файл на сервер и запусти под своим пользователем. Пакет рассчитан на `amd64` и `arm64`. Для установки зависимостей нужен доступ к APT, для сборки контейнеров — интернет. Установщик использует существующий Docker или ставит недостающие компоненты через APT с `sudo`.
 
 ```bash
 bash afime-ubuntu.run

@@ -30,6 +30,18 @@
     </div>
     <script defer data-player-module src="{% static 'direct-video.js' %}"></script>
   {% endif %}
+  {% if user.is_authenticated and not invite %}
+    <form data-cast-source action="{% url 'cast-start' %}" method="post" hidden>
+      {% csrf_token %}
+      <input type="hidden" name="token" value="{{ token }}">
+      {% if mkv %}<input type="hidden" name="mkv" value="{{ mkv }}">{% endif %}
+    </form>
+    <div class="cast-status" role="status" hidden>
+      <span>Трансляция на телевизор</span>
+      <button type="button" data-cast-stop>Вернуть в плеер</button>
+    </div>
+    <script defer data-player-module src="{% static 'cast.js' %}"></script>
+  {% endif %}
   {% include "player/controls.html" %}
   <p class="player-message" data-player-message role="status" hidden></p>
   <div class="player-next-overlay" data-player-next-overlay hidden>

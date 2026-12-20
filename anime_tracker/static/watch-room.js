@@ -74,6 +74,10 @@
         nextCancelled: snapshot.next_cancelled,
       },
     }));
+    if (video.afimeCast) {
+      video.afimeCast.syncRoom(target, paused, snapshot.revision);
+      return;
+    }
     if (video.readyState < 1 || video.dataset.reloading || video.dataset.playbackState === "error") return;
     const now = performance.now();
     const newCommand = alignedRevision !== snapshot.revision;
@@ -219,7 +223,7 @@
     const state = video.dataset.playbackState;
     if (state === "reconnecting" || state === "error") return state;
     if (!snapshot || state === "loading" || video.seeking || video.readyState < 2) return "loading";
-    return video.paused ? "paused" : "watching";
+    return (video.afimeCast || video).paused ? "paused" : "watching";
   }
 
   function schedulePresence() {

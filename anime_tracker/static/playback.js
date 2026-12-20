@@ -33,7 +33,7 @@
     if (!hasPlayed || (ended && !atEnd) || video.dataset.reloading || video.seeking
         || video.readyState < 1 || !Number.isFinite(video.currentTime)) return;
     const duration = Number.isFinite(video.duration) ? Math.floor(video.duration) : 0;
-    const position = Math.floor(video.currentTime);
+    const position = Math.floor((video.afimeCast || video).currentTime);
     const payload = new URLSearchParams(new FormData(form));
     lastSaved = Date.now();
     payload.set("position", duration ? Math.min(position, duration) : position);
@@ -72,6 +72,26 @@
     hasPlayed = true;
     ended = false;
     if (options) options.hidden = true;
+  });
+  let castPaused = true;
+  let castPosition = 0;
+  video.addEventListener("afime-cast-update", () => {
+    const remote = video.afimeCast;
+    if (!remote) return;
+    if (!remote.paused) ended = false;
+    if (ended) return;
+    if (!remote.paused || remote.ended) hasPlayed = true;
+    if (options) options.hidden = true;
+    if (remote.ended) {
+      ended = true;
+      save(true);
+      if (next) next.hidden = false;
+    } else if (remote.paused ? !castPaused || Math.abs(remote.currentTime - castPosition) >= 1
+                            : Date.now() - lastSaved >= 12000) {
+      save();
+    }
+    castPaused = remote.paused;
+    castPosition = remote.currentTime;
   });
   video.addEventListener("timeupdate", () => {
     if (!video.paused && !video.seeking && Date.now() - lastSaved >= 12000) save();

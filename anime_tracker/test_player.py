@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import dubs, rutracker_details
-from .models import Anime
+from .models import Anime, CastStream
 
 
 INFO_HASH = "a" * 40
@@ -98,6 +98,55 @@ class PlayerTests(TestCase):
         result = client.get("/player/files/")
         self.assertNotContains(result, "readme.txt")
         return client, result
+
+    def test_cast_grant_is_bound_to_one_file_and_can_be_revoked_only_by_owner(self):
+        client, _ = self.prepare_player(FILES)
+        watch = client.get("/player/watch/4/")
+        self.assertContains(watch, "data-cast-source")
+        data = {"token": watch.context["token"]}
+        start = reverse("cast-start")
+        self.assertEqual(client.post(start, data).status_code, 403)
+        self.assertEqual(self.client.post(start, data).status_code, 404)
+        csrf = client.cookies["csrftoken"].value
+        link = client.post(start, data, HTTP_X_CSRFTOKEN=csrf).json()
+        receiver = Client()
+        path = link["path"]
+        self.assertNotIn(data["token"], path)
+        self.assertEqual(receiver.options(path)["Access-Control-Allow-Origin"], "*")
+        self.assertEqual(receiver.get(path + "/other").status_code, 404)
+        self.client.force_login(get_user_model().objects.create_user(username="other"))
+        self.client.post(link["stop"])
+        self.upstream.side_effect = [UpstreamResponse(b"5678", 206, {"Content-Range": "bytes 5-8/10"})]
+        response = receiver.get(path, HTTP_RANGE="bytes=5-8")
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(response["Access-Control-Allow-Origin"], "*")
+        self.assertEqual(b"".join(response.streaming_content), b"5678")
+        self.assertEqual(self.upstream.call_args.args[0].get_header("Range"), "bytes=5-8")
+        self.assertEqual(client.post(link["stop"], HTTP_X_CSRFTOKEN=csrf).status_code, 204)
+        self.assertEqual(receiver.get(path).status_code, 404)
+
+    def test_cast_hls_uses_selected_audio_and_expires(self):
+        client, _ = self.prepare_player([{"id": 9, "path": "episode.mkv"}])
+        watch = client.get("/player/watch/9/")
+        data = {"token": watch.context["token"], "mkv": watch.context["mkv"], "audio": "2"}
+        csrf = client.cookies["csrftoken"].value
+        link = client.post(reverse("cast-start"), data, HTTP_X_CSRFTOKEN=csrf).json()
+        grant = CastStream.objects.get()
+        prefix = link["path"].removesuffix("master.m3u8")
+        self.upstream.side_effect = [
+            UpstreamResponse(f"#EXTM3U\n/gst/{INFO_HASH}.{grant.pk.hex}-2/video.m3u8\n".encode()),
+            UpstreamResponse(b"fragment"),
+        ]
+        receiver = Client()
+        master = receiver.get(link["path"])
+        self.assertContains(master, prefix + "video.m3u8")
+        self.assertNotContains(master, "/gst/")
+        self.assertEqual(parse_qs(urlsplit(self.upstream.call_args.args[0].full_url).query)["audio"], ["2"])
+        segment = receiver.get(prefix + "seg/1.m4s")
+        self.assertEqual(b"".join(segment.streaming_content), b"fragment")
+        CastStream.objects.update(expires_at=timezone.now())
+        self.assertEqual(receiver.get(link["path"]).status_code, 404)
+        self.assertEqual(receiver.get(prefix + "seg/1.m4s").status_code, 404)
 
     def test_manual_magnet_validates_input_before_contacting_torrserver(self):
         url = reverse("player-magnet")

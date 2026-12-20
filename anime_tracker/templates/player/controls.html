@@ -23,6 +23,14 @@
     </button>
     <input id="video-volume" type="range" min="0" max="100" value="0" aria-label="Громкость">
     <span id="video-time">00:00</span>
+    {% if user.is_authenticated and not invite %}
+      <button type="button" class="video-icon-button" data-cast hidden aria-label="Транслировать на телевизор" title="Транслировать на телевизор">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+          <path d="M2 7V5q0-1 1-1h18q1 0 1 1v14q0 1-1 1h-6M2 10a10 10 0 0 1 10 10M2 14a6 6 0 0 1 6 6"/>
+          <circle cx="2.8" cy="19.2" r="1.7" fill="currentColor" stroke="none"/>
+        </svg>
+      </button>
+    {% endif %}
     {% if not room_player %}
     <button type="button" class="video-icon-button" data-pip hidden title="Картинка в картинке" aria-label="Картинка в картинке">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 20H3V4h18v6 M12 13h9v7h-9z"/></svg>

@@ -34,8 +34,8 @@
 .icon-action.icon-primary:hover { color: var(--accent-ink); background: #bcf7e6; }
 .site-search { align-items: center; gap: .15rem; border: 1px solid var(--line); border-radius: 24px; background: var(--background); padding-left: .35rem; }
 .site-search input[type=search] { min-width: 0; background: transparent; border: none; border-radius: 24px; }
-.site-search:focus-within { border-color: var(--accent); }
-.site-search input:focus-visible { outline-offset: -2px; }
+.site-search:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.site-search:focus-within input:focus-visible { outline: none; }
 .site-search button.icon-action { color: var(--accent); border-color: transparent; background: transparent; }
 .site-search button.icon-action:hover { background: var(--accent-panel); }
 .section-heading:has(.icon-action, .resume-clear) { align-items: center; }

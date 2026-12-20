@@ -84,7 +84,15 @@ def tracks(request, token):
 @never_cache
 @require_GET
 def hls(request, token, audio, asset, attempt=0):
-    info_hash, index, viewer, external_audio = load_token(request, token)
+    media = load_token(request, token)
+    route = {"token": token, "audio": audio, "asset": "video.m3u8"}
+    if attempt:
+        route["attempt"] = attempt
+    return serve_hls(request, media, audio, asset, reverse("player-mkv-hls", kwargs=route), attempt)
+
+
+def serve_hls(request, media, audio, asset, prefix, attempt=0):
+    info_hash, index, viewer, external_audio = media
     if attempt > 9999:
         raise Http404
     master_params = {"index": index}
@@ -115,10 +123,6 @@ def hls(request, token, audio, asset, attempt=0):
                 playlist = upstream.read(128 * 1024).decode("utf-8")
             if not playlist.startswith("#EXTM3U"):
                 raise media_services.MediaServiceError(MEDIA_ERROR)
-            route = {"token": token, "audio": audio, "asset": "video.m3u8"}
-            if attempt:
-                route["attempt"] = attempt
-            prefix = reverse("player-mkv-hls", kwargs=route)
             playlist = playlist.replace(f"/gst/{task_id}/", prefix.removesuffix("video.m3u8"))
             return HttpResponse(playlist, content_type=PLAYLIST_TYPE)
         upstream = media_services.open_mkv_hls(task_id, asset, {"audio": audio_index}, external_audio=uses_mka)

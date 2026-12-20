@@ -25,7 +25,8 @@
     if (video.hasAttribute("data-room-player")) {
       video.dispatchEvent(new CustomEvent("afime-seek-by", { detail: offset }));
     } else {
-      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + offset));
+      const target = video.afimeCast || video;
+      target.currentTime = Math.max(0, Math.min(video.duration, target.currentTime + offset));
     }
   }, { capture: true, signal: window.afimePlayer.signal });
 })();

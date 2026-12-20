@@ -362,9 +362,8 @@
 .watch-screen:not(:has(> *)), .watch-sidebar:not(:has(> *)) { display: none; }
 .watch-layout-setup .room-sidebar { width: min(100%, 35rem); }
 .watch-layout-setup .release-options { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); align-items: start; }
-.room-summary { color: var(--muted); margin-top: -.55rem; }
 .room-presence:not([hidden]), .room-presence ul:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; }
-.room-presence { margin-bottom: 1rem; font-size: .875rem; }
+.room-presence { margin-block: 1rem; font-size: .875rem; }
 .room-presence ul { min-width: 0; margin: 0; padding: 0; list-style: none; }
 .room-presence li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; padding: .2rem .55rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); overflow-wrap: anywhere; }
 .room-presence li small { color: var(--muted); }
@@ -438,6 +437,36 @@
 
 .controlled-theater { position: relative; container-type: inline-size; }
 .controlled-theater video { touch-action: manipulation; }
+.cast-status:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .65rem;
+  padding: 0 1rem 3rem;
+  background: radial-gradient(ellipse at top, #193938f7, #081317fa);
+  color: #fff;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.cast-status button { font-size: .85rem; min-height: 36px; padding: .4rem .85rem; }
+.controlled-theater[data-casting] :is([data-pip], .video-track-settings) { display: none; }
+.video-icon-button[data-cast][data-active] { color: var(--mint); }
+@container (max-width: 600px) {
+  .video-controls:has([data-cast]:not([hidden])) #video-volume { display: none; }
+  .controlled-theater[data-casting] .video-controls #video-volume { display: block; flex: 0 1 4rem; }
+  .controlled-theater[data-casting] [data-skip] { display: none; }
+}
+@container (max-width: 440px) {
+  .video-controls:has([data-cast]:not([hidden])) [data-cinema] { display: none; }
+}
+@container (max-width: 380px) {
+  .video-controls:has([data-cast]:not([hidden])) [data-pip] { display: none; }
+}
+@container (max-width: 320px) {
+  .video-controls:has([data-cast]:not([hidden])) [data-skip] { display: none; }
+}
 .video-controls {
   position: absolute;
   inset: auto 0 0;

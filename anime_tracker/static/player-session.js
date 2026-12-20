@@ -70,7 +70,7 @@
     for (const script of scripts) await loadScript(script);
     if (autoplay) {
       const video = theater.querySelector("video");
-      const start = () => video.play().catch(() => {});
+      const start = () => { if (!video.afimeCast) video.play().catch(() => {}); };
       if (video.readyState >= 3) start();
       else video.addEventListener("canplay", start, { once: true, signal: lifetime.signal });
     }
@@ -102,7 +102,7 @@
     if (event.target.matches("form[data-share-video]")) {
       const video = theater.querySelector("video");
       if (video.readyState >= 1 && Number.isFinite(video.currentTime) && !video.dataset.reloading) {
-        event.target.elements.position.value = String(video.currentTime);
+        event.target.elements.position.value = String((video.afimeCast || video).currentTime);
       }
       return;
     }

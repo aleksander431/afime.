@@ -44,12 +44,12 @@
           <input type="hidden" name="back" value="bookmarks">
           <input type="hidden" name="next" value="{{ request.get_full_path }}">
           <button class="card-dismiss" type="submit" aria-label="Снять закладку с «{{ anime.title }}»" title="Снять закладку">
-            <span aria-hidden="true">×</span>
+            {% include "icon.html" with icon="close" only %}
           </button>
         </form>
       {% elif anime.my_status %}
         <a class="library-card-dismiss card-dismiss" href="{% url 'list-remove' anime.pk %}?next={{ request.get_full_path|urlencode:"" }}" data-list-remove aria-label="Убрать «{{ anime.title }}» из списка" title="Убрать из списка">
-          <span aria-hidden="true">×</span>
+          {% include "icon.html" with icon="close" only %}
         </a>
       {% endif %}
     </li>

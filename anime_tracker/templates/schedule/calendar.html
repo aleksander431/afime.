@@ -6,11 +6,11 @@
   <div class="calendar-toolbar">
     <nav class="calendar-navigation" aria-label="Месяц календаря">
       {% if previous_month %}
-        <a class="calendar-arrow" href="?month={{ previous_month|date:'Y-m' }}" aria-label="Предыдущий месяц"><span aria-hidden="true">‹</span></a>
+        <a class="calendar-arrow" href="?month={{ previous_month|date:'Y-m' }}" aria-label="Предыдущий месяц">{% include "icon.html" with icon="back" only %}</a>
       {% endif %}
       <h2 id="calendar-month">{{ month|date:"F Y"|capfirst }}</h2>
       {% if next_month %}
-        <a class="calendar-arrow" href="?month={{ next_month|date:'Y-m' }}" aria-label="Следующий месяц"><span aria-hidden="true">›</span></a>
+        <a class="calendar-arrow" href="?month={{ next_month|date:'Y-m' }}" aria-label="Следующий месяц">{% include "icon.html" with icon="forward" only %}</a>
       {% endif %}
     </nav>
     <div class="calendar-options">
@@ -23,7 +23,7 @@
     <div class="catalog-notice" role="status">
       <p>{{ problem }}</p>
       {% if latest %}<p>Последнее обновление расписания {{ latest|date:"d.m.Y H:i" }}.</p>{% endif %}
-      <a href="{{ request.get_full_path }}">Обновить страницу</a>
+      <a href="{{ request.get_full_path }}" class="icon-action" aria-label="Обновить страницу" title="Обновить страницу">{% include "icon.html" with icon="refresh" only %}</a>
     </div>
   {% endif %}
 

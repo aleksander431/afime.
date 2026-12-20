@@ -7,11 +7,13 @@
   <link rel="icon" href="{% static 'afime-mark.svg' %}" type="image/svg+xml" sizes="any">
   <link rel="stylesheet" href="{% static 'site.css' %}">
   {% block extra_head %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'icons.css' %}">
   {% if user.is_authenticated %}
     <script src="{% static 'calendar-timezone.js' %}" {% if auto_timezone %}data-refresh{% endif %} defer></script>
   {% endif %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
+  {% include "icons.html" %}
   <a class="skip-link" href="#main-content">К содержанию</a>
   <header class="site-header">
     {% with current=request.resolver_match.url_name %}
@@ -24,7 +26,7 @@
           {% if current != "catalog" %}
             <form class="site-search" method="get" action="{% url 'catalog' %}" role="search" data-search-suggestions="{% url 'catalog-suggestions' %}">
               <input type="search" name="q" aria-label="Название аниме" placeholder="Найти аниме" maxlength="150" autocomplete="off" required>
-              <button type="submit">Поиск</button>
+              <button type="submit" class="icon-action" aria-label="Поиск" title="Поиск">{% include "icon.html" with icon="search" only %}</button>
               <div class="site-search-popup" data-search-popup hidden>
                 <ul id="site-search-results" role="listbox" aria-label="Совпадения по названию"></ul>
                 <p class="site-search-status" data-search-status role="status"></p>

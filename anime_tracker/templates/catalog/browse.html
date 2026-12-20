@@ -13,7 +13,7 @@
       <div class="catalog-query" role="search">
         <div>{{ form.q.label_tag }}{{ form.q }}</div>
         <div>{{ form.order.label_tag }}{{ form.order }}</div>
-        <button type="submit" form="catalog-filters">Найти</button>
+        <button type="submit" form="catalog-filters" class="icon-action icon-primary" aria-label="Найти" title="Найти">{% include "icon.html" with icon="search" only %}</button>
       </div>
       <nav class="catalog-tabs" aria-label="Статус аниме">
         {% for label, url, selected in tabs %}

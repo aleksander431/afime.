@@ -29,9 +29,9 @@
       </form>
       {% if episode_page.has_other_pages %}
         <nav class="catalog-pagination" aria-label="Страницы серий">
-          {% if episode_page.has_previous %}<a href="?episodes_page={{ episode_page.previous_page_number }}#my-episodes">Назад</a>{% endif %}
+          {% if episode_page.has_previous %}<a href="?episodes_page={{ episode_page.previous_page_number }}#my-episodes" class="icon-action" aria-label="Назад" title="Назад">{% include "icon.html" with icon="back" only %}</a>{% endif %}
           <span>{{ episode_page.start_index }}–{{ episode_page.end_index }}</span>
-          {% if episode_page.has_next %}<a href="?episodes_page={{ episode_page.next_page_number }}#my-episodes">Дальше</a>{% endif %}
+          {% if episode_page.has_next %}<a href="?episodes_page={{ episode_page.next_page_number }}#my-episodes" class="icon-action" aria-label="Дальше" title="Дальше">{% include "icon.html" with icon="forward" only %}</a>{% endif %}
         </nav>
       {% endif %}
     {% endif %}

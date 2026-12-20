@@ -31,7 +31,7 @@
     <form class="player-search" action="{% url 'player' %}" method="get">
       <label for="query">Название аниме или раздачи</label>
       <input name="q" id="query" value="{{ query }}" maxlength="200" required>
-      <button>Найти</button>
+      <button class="icon-action icon-primary" aria-label="Найти" title="Найти">{% include "icon.html" with icon="search" only %}</button>
     </form>
   {% endif %}
   {% if error %}
@@ -59,7 +59,7 @@
           {% if pending %}
             <div class="catalog-notice" role="status">
               <p>TorrServer загружает список файлов.</p>
-              <a href="{% url 'player-files' %}">Обновить список</a>
+              <a href="{% url 'player-files' %}" class="icon-action" aria-label="Обновить список" title="Обновить список">{% include "icon.html" with icon="refresh" only %}</a>
               <script>setTimeout(() => location.reload(), 2000);</script>
             </div>
           {% elif searched and not releases and not files and not error %}

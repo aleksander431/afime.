@@ -5,24 +5,24 @@
       {% csrf_token %}
       <input type="hidden" name="token" value="{{ progress_token }}">
       <div class="watch-episode-strip">
-        {% if earlier_episode %}<button name="episode" value="{{ earlier_episode }}" aria-label="Предыдущие серии">‹</button>{% endif %}
+        {% if earlier_episode %}<button name="episode" value="{{ earlier_episode }}" aria-label="Предыдущие серии">{% include "icon.html" with icon="back" only %}</button>{% endif %}
         {% for number, watched, indexed in episode_strip %}
           <button name="episode" value="{{ number }}" aria-label="Серия {{ number }}{% if indexed %}, найдена в раздачах{% endif %}{% if watched %}, просмотрено{% endif %}"{% if number == viewing.episode %} aria-current="true"{% endif %}>
             {{ number }}{% if watched %} <span aria-hidden="true">✓</span>{% endif %}
           </button>
         {% endfor %}
-        {% if later_episode %}<button name="episode" value="{{ later_episode }}" aria-label="Дальнейшие серии">›</button>{% endif %}
+        {% if later_episode %}<button name="episode" value="{{ later_episode }}" aria-label="Дальнейшие серии">{% include "icon.html" with icon="forward" only %}</button>{% endif %}
       </div>
     </form>
   {% else %}
     <div class="watch-episode-strip">
-      {% if earlier_episode %}<a href="{% url 'anime-watch' viewing.id %}?episode={{ earlier_episode }}" aria-label="Предыдущие серии">‹</a>{% endif %}
+      {% if earlier_episode %}<a href="{% url 'anime-watch' viewing.id %}?episode={{ earlier_episode }}" aria-label="Предыдущие серии">{% include "icon.html" with icon="back" only %}</a>{% endif %}
       {% for number, watched, indexed in episode_strip %}
         <a href="{% url 'anime-watch' viewing.id %}?episode={{ number }}" aria-label="Серия {{ number }}{% if indexed %}, найдена в раздачах{% endif %}{% if watched %}, просмотрено{% endif %}"{% if number == viewing.episode %} aria-current="true"{% endif %}>
           {{ number }}{% if watched %} <span aria-hidden="true">✓</span>{% endif %}
         </a>
       {% endfor %}
-      {% if later_episode %}<a href="{% url 'anime-watch' viewing.id %}?episode={{ later_episode }}" aria-label="Дальнейшие серии">›</a>{% endif %}
+      {% if later_episode %}<a href="{% url 'anime-watch' viewing.id %}?episode={{ later_episode }}" aria-label="Дальнейшие серии">{% include "icon.html" with icon="forward" only %}</a>{% endif %}
     </div>
   {% endif %}
 </nav>

@@ -23,7 +23,7 @@
       <section class="home-agenda" aria-labelledby="agenda-title">
         <div class="section-heading">
           <h2 id="agenda-title">Ближайшие выпуски</h2>
-          <a href="{% url 'calendar' %}">Календарь</a>
+          <a href="{% url 'calendar' %}" class="icon-action" aria-label="Календарь" title="Календарь">{% include "icon.html" with icon="calendar" only %}</a>
         </div>
         {% if upcoming %}
           <ul class="agenda-list">
@@ -45,7 +45,7 @@
 
     {% if airing %}
       <section class="home-section" aria-labelledby="airing-title">
-        <div class="section-heading"><h2 id="airing-title">Сейчас выходит</h2><a href="{% url 'catalog' %}">Каталог аниме</a></div>
+        <div class="section-heading"><h2 id="airing-title">Сейчас выходит</h2><a href="{% url 'catalog' %}" class="icon-action" aria-label="Каталог аниме" title="Каталог аниме">{% include "icon.html" with icon="grid" only %}</a></div>
         <ul class="anime-grid" id="airing-grid">
           {% for anime in airing %}{% include "catalog/card.html" with anime=anime only %}{% endfor %}
         </ul>
@@ -55,7 +55,7 @@
 
     {% if new_episode_notices %}
       <section class="home-section" aria-labelledby="new-episodes-title">
-        <div class="section-heading"><h2 id="new-episodes-title">Новые серии у меня</h2><a href="{% url 'notifications' %}">Все уведомления</a></div>
+        <div class="section-heading"><h2 id="new-episodes-title">Новые серии у меня</h2><a href="{% url 'notifications' %}" class="icon-action" aria-label="Все уведомления" title="Все уведомления">{% include "icon.html" with icon="bell" only %}</a></div>
         <ul class="resume-grid">
           {% for notice in new_episode_notices %}
             <li>

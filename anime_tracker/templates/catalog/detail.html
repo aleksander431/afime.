@@ -30,7 +30,7 @@
               </form>
               <a class="anime-source" href="{% url 'anime-watch' anime.pk %}{% if anime.kind != 'movie' %}?episode={{ resume_episode.number }}{% endif %}">Выбрать раздачу</a>
             {% else %}
-              <a class="catalog-button" href="{% url 'anime-watch' anime.pk %}{% if episode_next %}?episode={{ episode_next }}{% endif %}">Смотреть</a>
+              <a href="{% url 'anime-watch' anime.pk %}{% if episode_next %}?episode={{ episode_next }}{% endif %}" class="icon-action icon-primary" aria-label="Смотреть" title="Смотреть">{% include "icon.html" with icon="play" only %}</a>
             {% endif %}
           </div>
         </div>

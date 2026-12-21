@@ -64,7 +64,7 @@ release="$root/releases/package-${archive_hash:0:16}"
 if [[ ! -d "$release" ]]; then
     mkdir -- "$staging/source"
     archive | tar -xzf - -C "$staging/source" --no-same-owner
-    for file in compose.yaml Dockerfile .env.example scripts/update-ubuntu.sh scripts/configure-rutracker.sh; do
+    for file in compose.yaml Dockerfile .env.example scripts/update-ubuntu.sh scripts/release-state.sh scripts/postgres-backup.sh scripts/configure-rutracker.sh; do
         [[ -f "$staging/source/$file" ]] || fail "В архиве отсутствует $file."
     done
     mv -T -- "$staging/source" "$release"
@@ -102,7 +102,9 @@ fi
 "${docker_command[@]}" compose version >/dev/null
 "${docker_command[@]}" buildx version >/dev/null
 
+existing=1
 if [[ ! -f "$root/.env" ]]; then
+    existing=0
     if "${docker_command[@]}" volume inspect "${project}_postgres_data" >/dev/null 2>&1; then
         fail "Проект $project уже содержит базу. Запусти установщик в папке с её .env или укажи другое имя через AFIME_COMPOSE_PROJECT."
     fi
@@ -118,9 +120,8 @@ if [[ ! -f "$root/.env" ]]; then
     mv -T -- "$staging/.env" "$root/.env"
 fi
 
-if [[ ! -e "$root/scripts/update-ubuntu.sh" ]]; then
-    install -m 700 -- "$release/scripts/update-ubuntu.sh" "$root/scripts/update-ubuntu.sh"
-fi
+source "$release/scripts/release-state.sh"
+if [[ -n $db ]]; then existing=1; fi
 
 compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" "${profile[@]}")
 if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAPI:-auto} != off ]]; then
@@ -128,6 +129,7 @@ if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAP
     compose+=(-f "$release/compose.vaapi.yaml")
 fi
 "${compose[@]}" config --quiet
+if (( existing )); then backup_before_change; fi
 if (( ${#profile[@]} )); then
     echo 'Подготавливаем JacRed для RuTracker.'
     "${compose[@]}" up -d --build --wait --wait-timeout 240 jacred flaresolverr
@@ -140,6 +142,11 @@ if (( ${#profile[@]} )); then
     esac
 fi
 "${compose[@]}" up -d --build --wait --wait-timeout 240
+record_release
+for file in postgres-backup.sh release-state.sh update-ubuntu.sh; do
+    install -m 700 -- "$release/scripts/$file" "$root/scripts/$file.tmp"
+    mv -f -- "$root/scripts/$file.tmp" "$root/scripts/$file"
+done
 if (( ${#profile[@]} )); then
     echo 'Сервис обновления RuTracker запущен. Его журнал доступен через Compose.'
     printf '%q ' "${compose[@]}" logs --tail 30 rutracker-refresh

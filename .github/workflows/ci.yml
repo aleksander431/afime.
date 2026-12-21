@@ -22,7 +22,39 @@ jobs:
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test anime_tracker
+      - run: bash scripts/test-update.sh
       - name: Validate Compose configuration
         env:
           POSTGRES_PASSWORD: test-configuration-only
         run: docker compose config --quiet
+
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.test.yaml
+      COMPOSE_PROJECT_NAME: afime-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test on isolated PostgreSQL 16
+        run: |
+          set -eo pipefail
+          docker compose up --wait test-db
+          docker compose build checks
+          docker compose run --rm -T checks python manage.py test anime_tracker -v 2 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          grep -E '^test_postgres_lock_prevents_concurrent_jobs .*ok$' "$RUNNER_TEMP/tests.log"
+          grep -E '^test_concurrent_requests_can_create_only_one_user .*ok$' "$RUNNER_TEMP/tests.log"
+      - name: Restore a disposable database and reject a broken copy
+        run: |
+          set -euo pipefail
+          docker compose run --rm -T checks python manage.py migrate --noinput
+          docker compose run --rm -T checks python manage.py shell -c "from django.contrib.auth import get_user_model; get_user_model().objects.create_user('restore-test')"
+          bash scripts/postgres-backup.sh "$(docker compose ps -q test-db)" "$RUNNER_TEMP/afime-check" ci
+          copies=("$RUNNER_TEMP"/afime-check/*)
+          test -f "${copies[0]}/verified"
+          bash scripts/postgres-backup.sh --verify "${copies[0]}"
+          printf 'invalid' > "${copies[0]}/afime.dump"
+          if bash scripts/postgres-backup.sh --verify "${copies[0]}"; then exit 1; fi
+      - name: Remove test containers and volumes
+        if: always()
+        run: docker compose down --volumes --remove-orphans

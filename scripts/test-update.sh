@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Exercise the actual release scripts with no Docker daemon or network.
+set -euo pipefail
+src=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+mkdir -p bin releases/v1 releases/v2
+touch .env releases/v1/compose.yaml releases/v2/compose.yaml
+export PATH="$work/bin:$PATH" AFIME_COMPOSE_PROJECT=fixture AFIME_DOCKER_SUDO=0 AFIME_VAAPI=off
+export LOG="$work/calls"
+cat > bin/docker <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+case "$1" in
+    ps)
+        if [[ $* == *service=db* ]]; then
+            if [[ ${FAIL:-} != missing ]]; then echo 0123456789abcdef; fi
+        elif [[ ${TRACKER:-0} == 1 ]]; then echo abcdef0123456789; fi ;;
+    inspect) echo postgres:16 ;;
+    exec)
+        echo dump >> "$LOG"
+        echo test-archive
+        [[ ${FAIL:-} != dump ]] ;;
+    run)
+        [[ $* == *'--network none'* && $* == *pg_restore* && $* != *'--volume'* ]]
+        echo restore >> "$LOG"
+        [[ $(cat) == test-archive && ${FAIL:-} != restore ]] ;;
+    compose)
+        echo "$*" >> "$LOG"
+        if [[ $* == *' up '* && ${FAIL:-} == up ]]; then exit 1; fi ;;
+    *) exit 2 ;;
+esac
+MOCK
+printf '#!/usr/bin/env bash\nexit 0\n' > bin/flock
+chmod +x bin/*
+update() { bash "$src/update-ubuntu.sh" "$@"; }
+for failure in missing dump restore; do
+    : > "$LOG"
+    if FAIL="$failure" update v1; then exit 1; fi
+    if grep -q ' up ' "$LOG"; then exit 1; fi
+    [[ ! -e releases/.state-fixture ]]
+done
+: > "$LOG"
+update v1
+[[ $(cat releases/.state-fixture) == "v1 base" ]]
+grep -q '^restore$' "$LOG"
+if grep -q 'profile rutracker' "$LOG"; then exit 1; fi
+if FAIL=up update v2; then exit 1; fi
+[[ $(cat releases/.state-fixture) == "v1 base" ]]
+mv releases/.state-fixture releases/previous
+TRACKER=1 update v1
+update v2
+[[ $(cat releases/.state-fixture) == "v2 rutracker" ]]
+grep -q 'profile rutracker.* up ' "$LOG"
+: > "$LOG"
+update --backup-only
+[[ $(cat "$LOG") == $'dump\nrestore' ]]
+[[ $(cat releases/.state-fixture) == "v2 rutracker" ]]
+echo "Update checks passed"

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (( $# > 1 )); then
-    echo "Использование: bash scripts/update-ubuntu.sh [тег релиза]" >&2
+    echo "Использование: bash scripts/update-ubuntu.sh [тег релиза | --backup-only]" >&2
     exit 2
 fi
 
@@ -14,15 +14,7 @@ fi
 
 repository=${AFIME_GITHUB_REPO:-aleksander431/afime.}
 project=${AFIME_COMPOSE_PROJECT:-${COMPOSE_PROJECT_NAME:-afime}}
-tag=${1:-}
-if [[ -z "$tag" ]]; then
-    tag=$(gh release view --repo "$repository" --json tagName --jq .tagName)
-fi
-if [[ ! "$tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
-    echo "Недопустимый тег релиза: $tag" >&2
-    exit 1
-fi
-
+if [[ ! "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then echo "Недопустимое имя проекта Compose." >&2; exit 1; fi
 umask 077
 mkdir -p -- "$root/releases"
 exec 9>"$root/releases/.update.lock"
@@ -31,6 +23,25 @@ if ! flock -n 9; then
     exit 1
 fi
 
+docker_command=(docker)
+if [[ ${AFIME_DOCKER_SUDO:-0} == 1 ]]; then
+    docker_command=(sudo docker)
+fi
+profile=()
+source "$(dirname -- "$0")/release-state.sh"
+tag=${1:-}
+if [[ $tag == --backup-only ]]; then
+    release=backup-only
+    backup_before_change
+    exit 0
+fi
+if [[ -z "$tag" ]]; then
+    tag=$(gh release view --repo "$repository" --json tagName --jq .tagName)
+fi
+if [[ ! "$tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+    echo "Недопустимый тег релиза: $tag" >&2
+    exit 1
+fi
 release="$root/releases/$tag"
 if [[ ! -f "$release/compose.yaml" ]]; then
     staging=$(mktemp -d "$root/releases/.incoming.XXXXXX")
@@ -45,15 +56,16 @@ if [[ ! -f "$release/compose.yaml" ]]; then
     mv -T -- "$staging/source" "$release"
 fi
 
-docker_command=(docker)
-if [[ ${AFIME_DOCKER_SUDO:-0} == 1 ]]; then
-    docker_command=(sudo docker)
-fi
-compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" --profile rutracker)
+compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" "${profile[@]}")
 if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAPI:-auto} != off ]]; then
     export AFIME_RENDER_GID=$(stat -c %g /dev/dri/renderD128)
     compose+=(-f "$release/compose.vaapi.yaml")
 fi
 "${compose[@]}" config --quiet
-"${compose[@]}" up -d --build --wait --wait-timeout 120
+backup_before_change
+if ! "${compose[@]}" up -d --build --wait --wait-timeout 120; then
+    echo "Обновление не завершено. Предыдущая версия: $previous. Проверь контейнеры и миграции перед возвратом." >&2
+    exit 1
+fi
+record_release
 echo "afime обновлён до $tag."

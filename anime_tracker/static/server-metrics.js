@@ -25,10 +25,17 @@
     const watching = document.querySelector("[data-watching]");
     watching.textContent = data.watching ? (data.watching.length ? "" : "Сейчас никто не смотрит") : missing;
     for (const row of data.watching || []) {
-      const line = document.createElement("p");
+      const line = document.createElement("div");
       const time = Math.floor(row.position / 60) + ":" + String(row.position % 60).padStart(2, "0");
       const quality = row.quality === "auto" ? "Авто" : row.quality ? row.quality + "p" : "Оригинал";
-      line.textContent = [row.user, row.title, time, row.cast ? "Google Cast" : quality].join(" · ");
+      for (const [label, value] of [["Зритель", row.user], ["Видео", row.title],
+        ["Позиция", time], ["Режим", row.cast ? "Google Cast" : quality]]) {
+        const field = document.createElement("span");
+        const caption = document.createElement("small");
+        caption.textContent = label;
+        field.append(caption, value);
+        line.append(field);
+      }
       watching.append(line);
     }
     const stats = data.transcode;

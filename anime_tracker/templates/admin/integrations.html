@@ -2,6 +2,7 @@
 {% load static %}
 {% block extrahead %}
   {{ block.super }}
+  <link rel="stylesheet" href="{% static 'watching.css' %}">
   <script defer src="{% static 'server-metrics.js' %}"></script>
 {% endblock %}
 {% block breadcrumbs %}
@@ -19,7 +20,7 @@
       <div>Потоки за 45 с<br><span data-streams>…</span></div>
     </div>
     <h2>Активные просмотры · последние 45 секунд</h2>
-    <div data-watching style="padding:1rem;overflow-wrap:anywhere">Загрузка…</div>
+    <div data-watching>Загрузка…</div>
     <p>Диск приложения · {% if disk %}свободно <strong>{{ disk.free|filesizeformat }}</strong> из {{ disk.total|filesizeformat }}{% else %}нет данных{% endif %}</p>
     <div style="overflow-x: auto">
       <table style="width: 100%">

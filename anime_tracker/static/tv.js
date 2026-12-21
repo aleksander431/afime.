@@ -33,7 +33,7 @@
     const rowRect = row?.getBoundingClientRect();
     let best = null;
     let cost = Infinity;
-    const scope = document.fullscreenElement || document.querySelector("dialog[open]") || document;
+    const scope = document.querySelector("dialog[open]") || document.fullscreenElement || document;
     for (const node of scope.querySelectorAll("a[href],button,input,select,textarea,summary,[tabindex]")) {
       if (node.tabIndex < 0 || node.matches(":disabled,.strip-arrow,.skip-link") ||
           node.closest("[inert],[hidden]") || !node.getClientRects().length ||

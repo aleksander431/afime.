@@ -4,11 +4,13 @@
 {% block content %}
   <h1>Мой список</h1>
   <div class="library-layout">
-    <nav class="catalog-tabs library-sidebar" aria-label="Разделы списка">
-      {% for label, url, selected in tabs %}
-        <a href="{{ url }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
-      {% endfor %}
-    </nav>
+    <afime-strip compact>
+      <nav class="catalog-tabs library-sidebar" aria-label="Разделы списка">
+        {% for label, url, selected in tabs %}
+          <a href="{{ url }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </afime-strip>
 
     <section class="library-results" aria-label="Тайтлы в списке" data-list-actions>
       <form class="catalog-filters" action="{% url 'my-list' %}" method="get">

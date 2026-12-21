@@ -16,7 +16,7 @@
           <button data-clear-all class="notice-link resume-clear" type="submit">{% include "icon.html" with icon="clear" only %} Очистить</button>
         </form>
       </div>
-      <div class="resume-carousel">
+      <afime-strip>
         <ul id="resume-strip" class="resume-grid resume-strip" tabindex="0" aria-labelledby="continue-title">
           {% for episode in recent %}
             <li>
@@ -43,11 +43,7 @@
             </li>
           {% endfor %}
         </ul>
-        <button class="resume-arrow resume-arrow-back" type="button" data-resume-direction="-1"
-                aria-label="Предыдущие карточки" aria-controls="resume-strip" hidden><span aria-hidden="true"></span></button>
-        <button class="resume-arrow resume-arrow-forward" type="button" data-resume-direction="1"
-                aria-label="Следующие карточки" aria-controls="resume-strip" hidden><span aria-hidden="true"></span></button>
-      </div>
+      </afime-strip>
     </section>
   {% endif %}
 </div>

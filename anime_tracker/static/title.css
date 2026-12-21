@@ -91,7 +91,7 @@
 .title-facts .anime-source { margin-top: .65rem; }
 .title-content { min-width: 0; padding-right: .9rem; }
 .title-overview { padding: 0 var(--space) var(--space); overflow: hidden; }
-.title-overview .detail-nav { flex-wrap: nowrap; overflow: auto; scrollbar-width: thin; gap: 1.25rem; padding: 0; }
+.title-overview .detail-nav { flex-wrap: nowrap; overflow-x: auto; gap: 1.25rem; padding: 0; }
 .title-overview .detail-nav a { white-space: nowrap; padding: .85rem 0; color: var(--muted); border-bottom: 2px solid transparent; }
 .title-overview .detail-nav a:is(:hover,[aria-current]) { color: var(--accent); text-decoration: none; border-color: var(--accent); }
 #title-description { margin: 1rem 0 0; line-height: 1.65; font-size: .96rem; overflow-wrap: anywhere; }
@@ -106,7 +106,7 @@
 .episode-meter::-webkit-progress-bar { background: var(--line); }
 .episode-meter::-webkit-progress-value { background: var(--accent); }
 .episode-manage summary { margin-top: .85rem; cursor: pointer; width: fit-content; color: var(--muted); font-size: .85rem; }
-.title-card .related-cards { scrollbar-width: thin; }
+.title-card .related-cards { padding-bottom: .2rem; }
 .title-card .related-cards .anime-card { flex-basis: min(19rem, 89%); }
 .title-card .related-cards .anime-card-cover { overflow: hidden; }
 .title-card .related-cards .poster { position: absolute; inset: 0; }

@@ -113,7 +113,6 @@
 .resume-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .65rem; }
 .resume-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .75rem; width: 100%; height: 100%; background: var(--surface); border-color: var(--line); color: var(--text); text-align: left; }
 .resume-card progress { width: 100%; height: .35rem; accent-color: var(--accent); }
-.resume-carousel { position: relative; }
 .resume-clear { font-size: .86rem; }
 .resume-strip {
   grid-template-columns: none;
@@ -122,10 +121,8 @@
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scroll-padding-inline: .35rem;
-  scrollbar-width: none;
   padding: .35rem;
 }
-.resume-strip::-webkit-scrollbar { display: none; }
 .resume-strip > li { min-width: 0; position: relative; scroll-snap-align: start; }
 .resume-strip > li > form:first-child { height: 100%; }
 .resume-card-copy { align-self: start; }
@@ -141,7 +138,7 @@
 .resume-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .resume-card-copy progress { display: block; margin-top: .45rem; }
 .resume-dismiss { position: absolute; inset: .25rem .25rem auto auto; }
-.resume-dismiss button, .resume-arrow {
+.resume-dismiss button, .strip-arrow {
   display: grid;
   place-items: center;
   padding: 0;
@@ -151,21 +148,36 @@
 }
 .resume-dismiss button { width: 2rem; height: 2rem; font-size: 1.1rem; line-height: 1; }
 .resume-dismiss button:hover { color: var(--danger); border-color: var(--danger); }
-.resume-arrow {
+afime-strip { display: block; position: relative; min-width: 0; --arrow-size: 2.6rem; }
+afime-strip[compact] { --arrow-size: 2rem; }
+afime-strip:defined > :first-child { scrollbar-width: none; }
+afime-strip[compact] > :first-child { scroll-padding-inline: var(--arrow-size); }
+afime-strip:defined > :first-child::-webkit-scrollbar { display: none; }
+afime-strip .strip-arrow {
   position: absolute;
-  inset-block-start: 50%;
-  z-index: 1;
-  width: 2.65rem;
-  height: 2.65rem;
-  border-radius: 50%;
+  top: 50%;
   transform: translateY(-50%);
+  z-index: 1;
+  width: var(--arrow-size);
+  height: var(--arrow-size);
+  border-radius: 50%;
+  box-shadow: 0 2px 10px #0005;
+  background: #243438f5;
 }
-.resume-arrow-back { inset-inline-start: -.45rem; }
-.resume-arrow-forward { inset-inline-end: -.45rem; }
-.resume-arrow span { width: .55rem; height: .55rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
-.resume-arrow-back span { transform: rotate(135deg); }
-.resume-arrow[aria-disabled="true"] { opacity: .45; cursor: default; }
-.resume-arrow:not([aria-disabled="true"]):hover { color: var(--accent); border-color: var(--accent); }
+.strip-arrow::before {
+  content: "";
+  width: .55rem;
+  height: .55rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateX(-15%) rotate(-45deg);
+}
+.strip-back { left: -.55rem; }
+.strip-forward { right: -.55rem; }
+.strip-back::before { transform: translateX(15%) rotate(135deg); }
+.strip-arrow:is(:hover, :focus-visible) { color: var(--accent); border-color: var(--accent); }
+afime-strip[compact] .strip-back { left: 0; }
+afime-strip[compact] .strip-forward { right: 0; }
 
 .calendar-toolbar, .calendar-navigation, .calendar-options { display: flex; align-items: center; }
 .calendar-toolbar { flex-wrap: wrap; justify-content: space-between; gap: .65rem 1rem; margin: 1.25rem 0 .8rem; }
@@ -273,6 +285,7 @@
   gap: .7rem;
   overflow-x: auto;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: .2rem;
   scrollbar-color: var(--line) transparent;
   list-style: none;
   margin: 0;

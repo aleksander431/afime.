@@ -3,12 +3,14 @@
   <h2 data-release-heading>{% if dub_choices %}Озвучки в раздачах{% else %}Раздачи{% endif %}</h2>
   <label data-quality-filter hidden>Качество раздачи<select><option value="">Любое</option></select></label>
   <small data-no-sources role="status" hidden>Нет раздач с таким сочетанием фильтров.</small>
-  <div class="dub-choices" role="group" aria-label="Озвучки в раздачах" hidden>
-    <button type="button" data-dub="" aria-pressed="true">Все</button>
-    {% for key, label in dub_choices %}
-      <button type="button" data-dub="{{ key }}" aria-pressed="false">{{ label }}</button>
-    {% endfor %}
-  </div>
+  <afime-strip compact>
+    <div class="dub-choices" role="group" aria-label="Озвучки в раздачах" hidden>
+      <button type="button" data-dub="" aria-pressed="true">Все</button>
+      {% for key, label in dub_choices %}
+        <button type="button" data-dub="{{ key }}" aria-pressed="false">{{ label }}</button>
+      {% endfor %}
+    </div>
+  </afime-strip>
   {% if release_details_pending %}
     <p class="release-details-status" data-details-status role="status" hidden></p>
   {% endif %}

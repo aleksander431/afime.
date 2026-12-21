@@ -346,3 +346,14 @@ html[data-tv] { font-size:clamp(18px,1.4vw,32px); }
   .controlled-theater .player-next-overlay button { min-height:40px; }
   .player-next-overlay [data-countdown]:not(:empty) { margin:0; font-size:.8rem; }
 }
+
+afime-strip:has(> :first-child :focus-visible) .strip-arrow { visibility:hidden; }
+afime-strip > :first-child:has(:focus-visible) { scroll-snap-type:none; }
+.video-settings .video-auto-next:has(small) { padding-block:.55rem; }
+.video-auto-next :is(input,svg) { flex-shrink:0; }
+.video-auto-next small, .video-settings .gesture-hint {
+  display:block; margin:.25rem 0 0; color:#b6c9ca;
+  white-space:normal; font-size:.8rem; line-height:1.45; font-weight:400;
+}
+.video-settings .gesture-hint { padding:0 .65rem .65rem; }
+.video-settings [data-lock][hidden] + .gesture-hint { display:none; }

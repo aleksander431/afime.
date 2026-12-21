@@ -53,7 +53,7 @@
           </select>
         </label>
         {% if not room_player %}
-          <label class="video-auto-next" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20v-4m5 4v-8m5 8V8m5 12V4"/></svg> Авто при зависаниях<input type="checkbox" role="switch" data-adapt></label>
+          <label class="video-auto-next" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20v-4m5 4v-8m5 8V8m5 12V4"/></svg><span>Авто при зависаниях<small id="adapt-hint">После трёх задержек за минуту оригинал сменится на «Авто» до конца видео.</small></span><input type="checkbox" role="switch" aria-label="Авто при зависаниях" aria-describedby="adapt-hint" data-adapt></label>
         {% endif %}
         <label class="compact-volume">Громкость
           <input type="range" min="0" max="100" data-menu-volume aria-label="Громкость">
@@ -81,9 +81,10 @@
           <label>Цвет субтитров<select data-cue-color><option value="white">Белый</option><option value="yellow">Жёлтый</option><option value="cyan">Голубой</option></select></label>
         {% endif %}
         {% if progress_token and not room_player and anime.kind != "movie" %}
-          <label class="video-auto-next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v14l9-7zM12 5v14l9-7z"/></svg> Автопропуск опенинга<input type="checkbox" role="switch" data-auto-opening></label>
+          <label class="video-auto-next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v14l9-7zM12 5v14l9-7z"/></svg><span>Автопропуск опенинга<small id="opening-hint">Ищем таймкоды для этой серии…</small></span><input type="checkbox" role="switch" aria-label="Автопропуск опенинга" aria-describedby="opening-hint" data-auto-opening></label>
         {% endif %}
         <button type="button" data-lock hidden>Заблокировать касания</button>
+        <p class="gesture-hint">Проведите вверх или вниз по видео. Слева меняется яркость, справа — громкость.</p>
         <label class="video-auto-next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v14l11-7z M19 5v14"/></svg> Автопереход{% if room_player %} для всех{% endif %}<input type="checkbox" role="switch" data-autonext></label>
       </div>
     </details>

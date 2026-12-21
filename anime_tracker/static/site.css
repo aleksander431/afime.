@@ -5,6 +5,7 @@
   --panel: #1c292d;
   --panel-raised: #25363a;
   --line: #35474a;
+  --field-border: #708d90;
   --text: #edf5f3;
   --muted: #a9bcbb;
   --accent: #9ce6cb;
@@ -32,7 +33,7 @@ input:not([type="checkbox"]):not([type="hidden"]), select {
   min-width: 0;
   width: 100%;
   padding: .6rem .75rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: .55rem;
   color: inherit;
   background: var(--background);

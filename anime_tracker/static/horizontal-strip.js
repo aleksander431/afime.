@@ -31,6 +31,19 @@ class HorizontalStrip extends HTMLElement {
       if (focused === back && back.hidden && !forward.hidden) forward.focus({preventScroll: true});
       if (focused === forward && forward.hidden && !back.hidden) back.focus({preventScroll: true});
     };
+    function reveal(event) {
+      const target = event.target;
+      if (target === track || !target.matches(":focus-visible")) return;
+      // Move the row only. A nested action belongs to the whole card.
+      const item = target.closest("li") || target;
+      const rect = item.getBoundingClientRect();
+      const bounds = track.getBoundingClientRect();
+      if (rect.left < bounds.left || rect.right > bounds.right) {
+        track.scrollBy({left: rect.left - bounds.left + (rect.width - bounds.width) / 2,
+          behavior: "instant"});
+      }
+    }
+    track.addEventListener("focusin", reveal);
     const resize = new ResizeObserver(update);
     resize.observe(track);
     const changes = new MutationObserver(update);
@@ -38,6 +51,7 @@ class HorizontalStrip extends HTMLElement {
     track.addEventListener("scroll", update, { passive: true });
     update();
     this.cleanup = () => {
+      track.removeEventListener("focusin", reveal);
       resize.disconnect();
       changes.disconnect();
       track.removeEventListener("scroll", update);

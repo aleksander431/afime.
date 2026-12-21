@@ -42,6 +42,7 @@
   const button = panel.parentElement.querySelector("[data-opening]");
   if (!button) return;
   const auto = document.querySelector("[data-auto-opening]");
+  const hint = document.querySelector("#opening-hint");
   auto.checked = player.preference("auto-opening") === true;
   let marker;
   let requested = 0;
@@ -59,12 +60,20 @@
     if (duration > 0 && Number.isFinite(duration) && duration !== requested && !video.dataset.reloading) {
       requested = duration;
       marker = undefined;
+      hint.textContent = "Ищем таймкоды для этой серии…";
       post(button.dataset.opening, {duration}).then(r => r.ok ? r.json() : {})
+        .catch(() => ({}))
         .then(data => {
-          if (signal.aborted || requested !== duration || !(data.end > data.start)) return;
+          if (signal.aborted || requested !== duration) return;
+          if (!(data.end > data.start)) {
+            hint.textContent = "Таймкоды недоступны. В этой серии автопропуск не сработает.";
+            return;
+          }
           marker = data;
+          const stamp = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+          hint.textContent = "В этой серии с " + stamp(data.start) + " до " + stamp(data.end);
           update();
-        }).catch(() => {});
+        });
     }
     button.hidden = !marker || !(target.currentTime >= marker.start && target.currentTime < marker.end);
     if (!button.hidden && auto.checked && !skipped && !target.paused && !target.seeking) skip();

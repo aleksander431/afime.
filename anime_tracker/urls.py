@@ -17,6 +17,7 @@ urlpatterns = [
     path("history/", history.history, name="history"),
     path("history/<int:pk>/forget/", history.forget, name="history-forget"),
     path("player/retry-source/", player.retry_source, name="player-retry-source"),
+    path("tv/", home, {"tv": True}, name="tv"),
     path("", home, name="home"),
     path("continue/dismiss/<int:state_id>/", dismiss_resume, name="resume-dismiss"),
     path("continue/clear/", dismiss_resume, name="resume-clear"),

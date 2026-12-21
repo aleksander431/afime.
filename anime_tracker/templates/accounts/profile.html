@@ -12,6 +12,7 @@
       <h1>Мой аккаунт</h1>
       <p>{{ user.get_username }}</p>
       <a href="{% url 'history' %}">История и статистика</a>
+      <a href="{% url 'tv' %}">Режим ТВ</a>
     </div>
     <form class="account-logout" method="post" action="{% url 'logout' %}">
       {% csrf_token %}

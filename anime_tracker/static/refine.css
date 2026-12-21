@@ -272,3 +272,29 @@ button, select, input { font-family:inherit; }
   .player-next-overlay button { font-size:.78rem; }
 }
 .seek-time { position:absolute; pointer-events:none; bottom:4.85rem; font-size:.84rem; padding:.3rem .55rem; background:#061013ee; color:white; border-radius:.46rem; translate:-50% 0; }
+
+.personal-track {
+  display:grid; grid-auto-flow:column; grid-auto-columns:clamp(9rem,15vw,12rem);
+  gap:1rem; overflow-x:auto; list-style:none; padding:.5rem; margin:0;
+}
+.tv-nav { display:none; }
+html[data-tv] { font-size:clamp(18px,1.4vw,32px); }
+[data-tv] .tv-nav {
+  display:flex; flex-wrap:wrap; align-items:center; gap:1.5rem;
+  padding-block:1rem; font-weight:700;
+}
+.tv-nav a { text-decoration:none; padding:.45rem; }
+.tv-nav a:first-child { font-size:1.35em; margin-right:auto; }
+[data-tv] .site-header, [data-tv] .home-agenda { display:none; }
+[data-tv] .home-lead { grid-template-columns:1fr; }
+[data-tv] :focus {
+  outline:4px solid var(--accent); outline-offset:2px;
+  scroll-margin:1rem; box-shadow:0 0 0 2px #10191c;
+}
+[data-tv] .personal-track { grid-auto-columns:max(9rem, 19%); }
+[data-tv] .site-main { padding-top:1rem; }
+.seek-time { text-align:center; font-variant-numeric:tabular-nums; z-index:5; }
+.seek-time img:not([hidden]) {
+  display:block; width:clamp(90px,24vw,192px); max-height:16vh;
+  object-fit:contain; border-radius:.3rem; margin-bottom:.25rem;
+}

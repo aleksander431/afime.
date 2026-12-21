@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from . import episodes
 from .calendar_titles import calendar_animes
-from .models import Anime, ProgressState
+from .models import Anime, AnimeRating, ListEntry, ProgressState, ViewingStatus
 from .notifications import unread_for
 from .playback import format_position, hide_resume, recent_resumable
 from .schedule import display_timezone, event_for
@@ -38,9 +38,34 @@ def resume_cards(user):
     return recent
 
 
+def personal_rows(user, recent):
+    entries = ListEntry.objects.filter(user=user)
+    ratings = AnimeRating.objects.filter(user=user)
+    planned = entries.filter(status=ViewingStatus.PLANNED).select_related("anime").order_by("-updated_at")
+    rows = [("Из запланированного", [entry.anime for entry in planned[:12]])]
+
+    def genres(anime):
+        return {g["id"] for g in anime.genres if g.get("id") and g.get("kind", "genre") == "genre"}
+
+    favorites = ratings.filter(value__gte=8).select_related("anime").order_by("-value", "-updated_at")
+    seeds = [rating.anime for rating in favorites[:5]] + [item.state.anime for item in recent]
+    seed = next((anime for anime in seeds if genres(anime)), None)
+    if seed:
+        wanted = genres(seed)
+        candidates = (Anime.objects.exclude(status=Anime.Status.ANONS)
+                      .exclude(pk__in=entries.values("anime")).exclude(pk__in=ratings.values("anime"))
+                      .exclude(pk__in=ProgressState.objects.filter(user=user).values("anime"))
+                      .order_by("-popularity", "pk").only("genres")[:300])
+        matches = [(len(wanted & genres(a)), a.pk) for a in candidates]
+        ids = [pk for count, pk in sorted(matches, key=lambda pair: -pair[0]) if count][:12]
+        picks = Anime.objects.in_bulk(ids)
+        rows.append((f"По жанрам «{seed.title}»", [picks[pk] for pk in ids if pk in picks]))
+    return rows
+
+
 @never_cache
 @require_safe
-def home(request):
+def home(request, tv=False):
     if not request.user.is_authenticated:
         return render(request, "accounts/home.html")
     user = request.user
@@ -72,6 +97,7 @@ def home(request):
     new_episodes = unread_for(user).filter(stage__isnull=True).select_related("anime")[:4]
     with timezone.override(zone):
         return render(request, "accounts/home.html", {
+            "personal_rows": personal_rows(user, recent), "tv": tv,
             "featured": featured, "airing": airing, "recent": recent, "undo": undo,
             "new_episode_notices": new_episodes, "upcoming": upcoming_for(user, local_now),
             "auto_timezone": auto_timezone,

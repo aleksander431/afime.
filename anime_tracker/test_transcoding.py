@@ -29,6 +29,21 @@ class QualityTests(SimpleTestCase):
         self.assertIn('SUBTITLES="subs"', master)
         self.assertIn('/player/mkv/signed/0/subs/1.m3u8', master)
 
+    @patch("anime_tracker.transcoding.probe", return_value={"duration": 12, "video": 0})
+    @patch("anime_tracker.transcoding.subprocess.check_output", return_value=b"jpeg")
+    def test_frame_cache_and_limits(self, run, probe):
+        cache.delete("frame:sample:1:5")
+        self.addCleanup(cache.delete, "frame:sample:1:5")
+        for _ in range(2):
+            self.assertEqual(t.preview("sample", 1, 5).content, b"jpeg")
+        for second in (2, 15):
+            with self.assertRaises(Http404):
+                t.preview("sample", 1, second)
+        run.assert_called_once()
+        with patch.object(t, "guest_media", side_effect=Http404):
+            response = self.client.get("/player/quality/file/guest.revoked/0/preview/5.jpg")
+            self.assertEqual(response.status_code, 404)
+
     def test_fractional_final_segment(self):
         self.assertIn("#EXTINF:0.250000,\n720-2.ts\n#EXT-X-ENDLIST", t.playlist(12.25, 720))
         self.assertNotIn("720-2.ts", t.playlist(12, 720))

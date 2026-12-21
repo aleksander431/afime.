@@ -363,18 +363,48 @@
   const previewTime = document.createElement("span");
   previewTime.className = "seek-time";
   previewTime.hidden = true;
+  const previewLabel = document.createElement("span");
+  previewTime.append(previewLabel);
   controls.append(previewTime);
+  const infoUrl = controls.querySelector("[data-quality-url]")?.dataset.qualityUrl;
+  let bucket, timer, image;
+  function clearFrame() {
+    clearTimeout(timer);
+    bucket = undefined;
+    if (image) {
+      image.onload = null;
+      image.removeAttribute("src");
+      image.remove();
+      image = null;
+    }
+  }
+  signal.addEventListener("abort", clearFrame);
+  function showFrame(second) {
+    if (!infoUrl || bucket === second || signal.aborted) return;
+    clearFrame();
+    bucket = second;
+    timer = setTimeout(() => {
+      image = new Image();
+      image.alt = "";
+      image.hidden = true;
+      image.onload = () => { image.hidden = false; };
+      previewTime.prepend(image);
+      image.src = infoUrl.replace(/info$/, "preview/" + second + ".jpg");
+    }, 400);
+  }
   seek.addEventListener("pointermove", event => {
     if (!video.duration || !Number.isFinite(video.duration)) return;
     const rect = seek.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const seconds = Math.floor(Math.min(1, Math.max(0, x / rect.width)) * video.duration);
-    previewTime.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-    previewTime.style.left = Math.min(rect.width - 24, Math.max(40, x + seek.offsetLeft)) + "px";
+    showFrame(Math.floor(Math.min(seconds, video.duration - 0.001) / 5) * 5);
+    previewLabel.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    const inset = Math.min(rect.width / 2, Math.max(45, Math.min(96, innerWidth * .12)) + 12);
+    previewTime.style.left = seek.offsetLeft + Math.min(rect.width - inset, Math.max(inset, x)) + "px";
     previewTime.hidden = false;
   });
   for (const event of ["pointerleave", "pointercancel", "pointerup"]) {
-    seek.addEventListener(event, () => { previewTime.hidden = true; });
+    seek.addEventListener(event, () => { clearFrame(); previewTime.hidden = true; });
   }
   seek.addEventListener("pointerdown", () => { dragging = true; });
   seek.addEventListener("pointerup", () => { dragging = false; });

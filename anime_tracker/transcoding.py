@@ -220,6 +220,37 @@ def metrics():
     return dict(vaapi=gpu() and not cache.get("vaapi-cooldown"), busy=busy, limit=LIMIT, sessions=live)
 
 
+preview_slot = threading.BoundedSemaphore(1)
+
+
+def preview(info_hash, index, second):
+    if second % 5 or second >= 86400:
+        raise Http404
+    key = f"frame:{info_hash}:{index}:{second}"
+    frame = cache.get(key)
+    if frame is None:
+        if not preview_slot.acquire(blocking=False):
+            return HttpResponse(status=204)
+        try:
+            info = probe(info_hash, index)
+            if second >= info["duration"]:
+                raise Http404
+            frame = subprocess.check_output([
+                "ffmpeg", "-nostdin", "-v", "error", *INPUT, "-ss", str(second),
+                "-threads", "1", "-i", url(info_hash, index), "-map", f"0:{info['video']}",
+                "-frames:v", "1", "-vf", "scale=192:-2", "-threads", "1",
+                "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1",
+            ], timeout=5, stderr=subprocess.DEVNULL)
+            if not frame or len(frame) > 100_000:
+                return HttpResponse(status=204)
+            cache.set(key, frame, 300)
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, StopIteration, TypeError):
+            return HttpResponse(status=204)
+        finally:
+            preview_slot.release()
+    return HttpResponse(frame, content_type="image/jpeg")
+
+
 @never_cache
 @require_safe
 def media(request, kind, token, audio, asset):
@@ -236,6 +267,9 @@ def media(request, kind, token, audio, asset):
             info_hash, index, _, _ = player.load_stream_token(request, token)
     else:
         raise Http404
+    match = re.fullmatch(r"preview/([0-9]{1,5})[.]jpg", asset)
+    if match and audio == "0":
+        return preview(info_hash, index, int(match[1]))
     return serve(request, (info_hash, index, external), audio, asset, token, token if kind == "mkv" else None)
 
 

@@ -16,12 +16,21 @@
   <link rel="stylesheet" href="{% static 'icons.css' %}">
   <link rel="stylesheet" href="{% static 'refine.css' %}">
   {% if user.is_authenticated %}
+    <script src="{% static 'tv.js' %}" defer></script>
     <script src="{% static 'calendar-timezone.js' %}" {% if auto_timezone %}data-refresh{% endif %} defer></script>
   {% endif %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
   {% include "icons.html" %}
   <a class="skip-link" href="#main-content">К содержанию</a>
+  {% if user.is_authenticated %}
+    <nav class="tv-nav shell" aria-label="Режим ТВ"{% if tv %} data-tv-start{% endif %}>
+      <a href="{% url 'tv' %}">afime · ТВ</a>
+      <a href="{% url 'catalog' %}">Каталог</a>
+      <a href="{% url 'my-list' %}">Мой список</a>
+      <a href="{% url 'home' %}" data-tv-exit>Выйти из ТВ</a>
+    </nav>
+  {% endif %}
   <header class="site-header">
     {% with current=request.resolver_match.url_name %}
       <div class="site-top shell">

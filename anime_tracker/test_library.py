@@ -31,6 +31,21 @@ class LibraryTests(TestCase):
         self.list = reverse("my-list")
         self.source = self.enterContext(patch("anime_tracker.shikimori.query", side_effect=ShikimoriError))
 
+    def test_personal_rows_are_private_and_skip_known_titles(self):
+        genres = [{"id": 12, "name": "Драма", "kind": "genre"}]
+        favorite = local_anime(101, "Любимое", genres=genres)
+        planned = local_anime(102, "Планы", genres=genres)
+        new = local_anime(103, "Новое", genres=genres)
+        AnimeRating.objects.create(user=self.other, anime=favorite, value=9)
+        ListEntry.objects.create(user=self.other, anime=planned, status="planned")
+        self.assertEqual(self.client.get("/").context["personal_rows"], [("Из запланированного", [])])
+        self.client.force_login(self.other)
+        response = self.client.get(reverse("tv"))
+        self.assertContains(response, "data-tv-start")
+        self.assertEqual(response.context["personal_rows"], [
+            ("Из запланированного", [planned]), ("По жанрам «Любимое»", [new]),
+        ])
+
     def change(self, action, **values):
         return self.client.post(self.personal, {"action": action, **values})
 

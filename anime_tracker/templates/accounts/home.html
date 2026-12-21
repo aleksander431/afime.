@@ -54,6 +54,18 @@
       </section>
     {% endif %}
 
+    {% for heading, titles in personal_rows %}
+      {% if titles %}
+        <section class="home-section">
+          <h2>{{ heading }}</h2>
+          <afime-strip>
+            <ul class="personal-track">
+              {% for anime in titles %}{% include "catalog/card.html" with anime=anime only %}{% endfor %}
+            </ul>
+          </afime-strip>
+        </section>
+      {% endif %}
+    {% endfor %}
     {% if new_episode_notices %}
       <section class="home-section" aria-labelledby="new-episodes-title">
         <div class="section-heading"><h2 id="new-episodes-title">Новые серии у меня</h2><a href="{% url 'notifications' %}" class="icon-action" aria-label="Все уведомления" title="Все уведомления">{% include "icon.html" with icon="bell" only %}</a></div>

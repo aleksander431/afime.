@@ -3,7 +3,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 from django.views.generic import TemplateView
 
-from . import casting, history, transcoding
+from . import casting, history, transcoding, viewing
 from . import (
     accounts, catalog_views, data_views, episodes, library, magnet_playback, mkv_player, notifications,
     playback, player, schedule, sequel_views, watch_room,
@@ -17,6 +17,8 @@ urlpatterns = [
     path("history/", history.history, name="history"),
     path("history/<int:pk>/forget/", history.forget, name="history-forget"),
     path("player/retry-source/", player.retry_source, name="player-retry-source"),
+    path("player/opening/", viewing.opening, name="player-opening"),
+    path("player/heartbeat/", viewing.heartbeat, name="player-heartbeat"),
     path("tv/", home, {"tv": True}, name="tv"),
     path("", home, name="home"),
     path("continue/dismiss/<int:state_id>/", dismiss_resume, name="resume-dismiss"),

@@ -298,3 +298,38 @@ html[data-tv] { font-size:clamp(18px,1.4vw,32px); }
   display:block; width:clamp(90px,24vw,192px); max-height:16vh;
   object-fit:contain; border-radius:.3rem; margin-bottom:.25rem;
 }
+
+.controlled-theater [data-opening] {
+  position:absolute; right:1rem; bottom:5.5rem; z-index:3;
+  background:#0a151bed; color:white; border:1px solid #ffffff80;
+  border-radius:.6rem; padding:.6rem .85rem; font-weight:650;
+}
+.controlled-theater:has(details[open]) [data-opening] { display:none; }
+.next-summary { display:flex; align-items:center; gap:.8rem; text-align:left; flex:1 0 100%; min-width:0; }
+.next-summary img { width:3rem; height:4rem; object-fit:cover; border-radius:.4rem; }
+.next-summary div { min-width:0; max-width:18rem; }
+.next-summary strong { display:block; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.next-summary span { color:#a4ebd8; font-size:.88rem; }
+.player-next-overlay:has(.next-summary) { max-width:min(22rem,94%); z-index:4; }
+@media (max-width:36rem), (max-height:26rem) {
+  .next-summary img { width:2rem; height:2.7rem; }
+  .next-summary strong { font-size:.9rem; }
+  .next-summary div { max-width:62vw; }
+}
+
+.controlled-theater:fullscreen video { touch-action:none; }
+.touch-locked video, .touch-locked .video-controls, .touch-locked [data-opening] { pointer-events:none; }
+.touch-locked .video-controls, .touch-locked [data-opening] { visibility:hidden; }
+.unlock-video {
+  position:absolute; right:1rem; top:1rem; z-index:10; padding:.7rem;
+  border-radius:1rem; background:#081114bb; color:white; border:1px solid #ffffff50;
+}
+.video-settings [data-lock] { width:100%; background:transparent; color:white; min-height:44px; }
+
+@media (max-width:36rem) {
+  .controlled-theater .player-next-overlay:has(.next-summary) {
+    top:38%; gap:.25rem; padding:.45rem .65rem;
+  }
+  .next-summary { gap:.5rem; }
+  .player-next-overlay [data-countdown]:not(:empty) { margin:0; font-size:.8rem; }
+}

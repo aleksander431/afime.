@@ -48,6 +48,44 @@ class PlaybackTests(TestCase):
     def next_episode(self, token):
         return self.client.post(reverse("player-next"), {"token": token})
 
+    @patch("anime_tracker.viewing.shikimori.query", return_value=({"animes": [{"id": "101", "malId": "42"}]}, []))
+    @patch("anime_tracker.viewing.urlopen")
+    def test_opening_and_live_playback_require_current_viewer(self, fetch, query):
+        from django.core.cache import cache
+        from . import viewing
+
+        for key in ("mal-id:101", "op:101:1:1400"):
+            cache.delete(key)
+            self.addCleanup(cache.delete, key)
+        watch = self.watch()
+        self.assertEqual(watch.context["following"], 2)
+        data = {"episode": watch.context["progress_token"], "duration": 1400, "position": 123, "id": "a" * 32}
+        fetch.return_value.__enter__.return_value.read.return_value = (
+            b'{"results":[{"skipType":"op","interval":{"startTime":12,"endTime":102}}]}'
+        )
+        for _ in range(2):
+            self.assertEqual(self.client.post(reverse("player-opening"), data).json(), {"start": 12, "end": 102})
+        fetch.assert_called_once_with("https://api.aniskip.com/v2/skip-times/42/1?types=op&episodeLength=1400", timeout=3)
+        self.assertEqual(self.client.post(reverse("player-heartbeat"), data).status_code, 204)
+        self.assertEqual(viewing.active()[0]["position"], 123)
+        other = Client()
+        other.force_login(self.other)
+        for name in ("player-opening", "player-heartbeat"):
+            self.assertEqual(other.post(reverse(name), data).status_code, 404)
+        with patch("anime_tracker.viewing.monotonic", return_value=float("inf")):
+            self.assertFalse(viewing.active())
+
+    @patch("anime_tracker.viewing.lookup", side_effect=TimeoutError)
+    def test_missing_marker_does_not_block_playback(self, lookup):
+        from django.core.cache import cache
+
+        cache.delete("op:101:1:1321")
+        self.addCleanup(cache.delete, "op:101:1:1321")
+        data = {"episode": self.watch().context["progress_token"], "duration": 1321}
+        for _ in range(2):
+            self.assertEqual(self.client.post(reverse("player-opening"), data).json(), {})
+        lookup.assert_called_once()
+
     def test_finish_marks_episode_and_opens_next_file_without_a_new_torrent(self):
         watch = self.watch()
         self.assertContains(watch, "Следующая серия")

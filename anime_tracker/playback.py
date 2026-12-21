@@ -254,6 +254,7 @@ def open_episode(request, anime, number, torrent, index, *, indexed=()):
             [mapping.pk, state.playback_generation, run, index],
             salt=token_salt(request),
         )
+    following = next_number(request.user, anime, number, indexed=indexed)
     position = record.position_seconds if record and not record.watched else 0
     same_file = record and (record.last_file_id, record.last_file_index) == (mapping.pk, index)
     prefs = preferences.current(request.user)
@@ -264,7 +265,8 @@ def open_episode(request, anime, number, torrent, index, *, indexed=()):
         "other_position": position if not same_file else 0,
         "position_label": format_position(position),
         "episode_watched": bool(record and record.watched),
-        "has_next": next_number(request.user, anime, number, indexed=indexed) is not None,
+        "has_next": following is not None,
+        "following": following,
     }
 
 

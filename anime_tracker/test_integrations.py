@@ -98,6 +98,9 @@ class IntegrationTests(TestCase):
         self.assertIn("cpu", stats)
         self.assertGreater(stats["total"], 0)
         self.assertEqual(self.client.get(endpoint).json(), stats)
+        with patch("anime_tracker.viewing.active", return_value=[{"user": "viewer"}]):
+            self.assertEqual(self.client.get(endpoint).json()["watching"], [{"user": "viewer"}])
+            self.assertEqual(visitor.get(endpoint).status_code, 403)
         upstream.assert_called_once()
         cache.clear()
         upstream.side_effect = OSError()

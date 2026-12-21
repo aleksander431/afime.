@@ -48,10 +48,23 @@
   <script defer data-player-module src="{% static 'quality.js' %}"></script>
   <p class="player-message" data-player-message role="status" hidden></p>
   <div class="player-next-overlay" data-player-next-overlay hidden>
+    {% if following %}
+      <div class="next-summary">
+        {% if anime.poster_url %}<img src="{{ anime.poster_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
+        <div><strong>{{ anime.title }}</strong><span>Серия {{ following }}</span></div>
+      </div>
+    {% endif %}
     <span data-countdown></span>
     <button type="button" data-open-next>Смотреть следующую</button>
     <button type="button" data-cancel-next>Отмена</button>
   </div>
+  {% if user.is_authenticated and not invite %}
+    <div hidden data-presence="{% url 'player-heartbeat' %}" data-episode="{{ progress_token|default:'' }}"></div>
+    {% if progress_token and not room_player and anime.kind != "movie" %}
+      <button type="button" hidden data-opening="{% url 'player-opening' %}">Пропустить опенинг</button>
+    {% endif %}
+    <script defer data-player-module src="{% static 'viewing.js' %}"></script>
+  {% endif %}
   <script defer data-player-module src="{% static 'video-controls.js' %}"></script>
 </div>
 <script defer data-player-module src="{% static 'player-keys.js' %}"></script>

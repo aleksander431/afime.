@@ -8,6 +8,42 @@
   const saved = player.preference("quality");
   const settings = select.closest("details");
   let loading = false;
+  const adapt = document.querySelector("[data-adapt]");
+  if (adapt) {
+    adapt.checked = player.preference("adapt") === true;
+    adapt.onchange = () => player.preference("adapt", adapt.checked);
+    let stalls = [];
+    let pending;
+    let switched = false;
+    function eligible() {
+      return adapt.checked && !switched && !select.value && !video.afimeCast && !video.paused &&
+        !video.seeking && video.currentTime > 3 && !video.dataset.reloading && !player.signal.aborted &&
+        !document.pictureInPictureElement;
+    }
+    video.addEventListener("waiting", () => {
+      if (!eligible() || pending) return;
+      pending = setTimeout(async () => {
+        pending = undefined;
+        if (!eligible() || video.readyState >= 3) return;
+        const now = performance.now();
+        stalls = stalls.filter(time => now - time < 60000);
+        stalls.push(now);
+        if (stalls.length < 3) return;
+        await discover();
+        if (!eligible() || !select.querySelector('option[value="auto"]')) return;
+        switched = true;
+        select.value = "auto";
+        setSource();
+        video.dispatchEvent(new Event("afime-quality"));
+      }, 1500);
+    });
+    function resetWait() {
+      clearTimeout(pending);
+      pending = undefined;
+    }
+    for (const event of ["playing", "seeking", "pause"]) video.addEventListener(event, resetWait);
+    player.signal.addEventListener("abort", resetWait, {once:true});
+  }
 
   function setSource() {
     video.dataset.quality = select.value;
@@ -43,6 +79,7 @@
         select.add(new Option(h + "p · " + rate + " Мбит/с", h));
       }
       select.disabled = false;
+      if (adapt) adapt.parentElement.hidden = false;
       if (player.signal.aborted) return;
       if (saved && !video.afimeCast) {
         select.value = saved === "auto" || sizes.includes(saved) ? saved : sizes[0];

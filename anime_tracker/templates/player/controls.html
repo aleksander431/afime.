@@ -52,6 +52,9 @@
             <option value="">Оригинал</option>
           </select>
         </label>
+        {% if not room_player %}
+          <label class="video-auto-next" hidden>Авто при зависаниях<input type="checkbox" role="switch" data-adapt></label>
+        {% endif %}
         <label class="compact-volume">Громкость
           <input type="range" min="0" max="100" data-menu-volume aria-label="Громкость">
         </label>
@@ -77,6 +80,10 @@
           <label>Размер субтитров<select data-cue-size><option value="100">Обычный</option><option value="125">Крупный</option><option value="150">Очень крупный</option></select></label>
           <label>Цвет субтитров<select data-cue-color><option value="white">Белый</option><option value="yellow">Жёлтый</option><option value="cyan">Голубой</option></select></label>
         {% endif %}
+        {% if progress_token and not room_player and anime.kind != "movie" %}
+          <label class="video-auto-next">Автопропуск опенинга<input type="checkbox" role="switch" data-auto-opening></label>
+        {% endif %}
+        <button type="button" data-lock hidden>Заблокировать касания</button>
         <label class="video-auto-next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v14l11-7z M19 5v14"/></svg> Автопереход{% if room_player %} для всех{% endif %}<input type="checkbox" role="switch" data-autonext></label>
       </div>
     </details>

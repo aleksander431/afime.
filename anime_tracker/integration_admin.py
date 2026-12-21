@@ -11,7 +11,7 @@ from django.urls import path
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
-from . import integrations, media_services, transcoding
+from . import integrations, media_services, transcoding, viewing
 from .models import SyncState
 
 
@@ -43,7 +43,7 @@ class TrackerAdminSite(AdminSite):
             except media_services.MediaServiceError:
                 pass
             cache.set("afime-server-metrics", data, 5)
-        return JsonResponse(data)
+        return JsonResponse({**data, "watching": viewing.active()})
 
     @method_decorator(require_http_methods(["GET", "HEAD", "POST"]))
     def integrations_view(self, request):

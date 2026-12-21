@@ -457,6 +457,61 @@
     else video.webkitEnterFullscreen?.();
   }
   fullscreen.addEventListener("click", toggleFullscreen);
+  const lockButton = controls.querySelector("[data-lock]");
+  const unlock = document.createElement("button");
+  unlock.type = "button";
+  unlock.className = "unlock-video";
+  unlock.textContent = "Разблокировать";
+  unlock.hidden = true;
+  theater.append(unlock);
+  function lockTouches(locked) {
+    menu.open = false;
+    controls.inert = locked;
+    unlock.hidden = !locked;
+    theater.classList.toggle("touch-locked", locked);
+    if (locked) {
+      clearTimeout(playbackClickTimer);
+      previousTap = undefined;
+    } else showControls();
+  }
+  lockButton.onclick = () => lockTouches(true);
+  unlock.onclick = () => lockTouches(false);
+  video.addEventListener("ended", () => { if (!unlock.hidden) lockTouches(false); });
+  let gesture;
+  video.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch" || !event.isPrimary || document.fullscreenElement !== theater ||
+        menu.open || video.afimeCast || !unlock.hidden) return;
+    const rect = video.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    if (x > .35 && x < .65) return;
+    gesture = {x:event.clientX, y:event.clientY, height:rect.height, light:x < .5,
+      initial:x < .5 ? Number(video.dataset.light || 1) : Number(volume.value) / 100};
+    video.setPointerCapture(event.pointerId);
+  });
+  video.addEventListener("pointermove", event => {
+    if (!gesture || !event.isPrimary || event.pointerType !== "touch") return;
+    const dy = gesture.y - event.clientY;
+    if (!gesture.moved && Math.abs(dy) < Math.max(14, Math.abs(event.clientX - gesture.x))) return;
+    gesture.moved = true;
+    clearTimeout(playbackClickTimer);
+    previousTap = undefined;
+    const level = Math.min(1, Math.max(gesture.light ? .2 : 0, gesture.initial + dy * 1.6 / gesture.height));
+    if (gesture.light) {
+      video.dataset.light = level;
+      video.style.filter = "brightness(" + level + ")";
+    } else {
+      volume.value = Math.round(level * 100);
+      volume.dispatchEvent(new Event("input"));
+    }
+    jump.style.left = "50%";
+    jump.textContent = (gesture.light ? "Яркость " : "Звук ") + Math.round(level * 100) + "%";
+    jump.style.opacity = "1";
+  });
+  function finishGesture() {
+    gesture = undefined;
+    jump.style.opacity = "";
+  }
+  video.addEventListener("pointercancel", finishGesture);
   const doubleTapDelay = 350;
   const touchClickWindow = 450;
   let previousTap;
@@ -479,6 +534,9 @@
   video.addEventListener("pointerup", event => {
     if (event.pointerType !== "touch" || !event.isPrimary) return;
     lastTouch = event.timeStamp;
+    const swiped = gesture?.moved;
+    finishGesture();
+    if (swiped || !unlock.hidden) return;
     if (previousTap && lastTouch - previousTap.time <= doubleTapDelay
         && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) <= 24) {
       previousTap = undefined;
@@ -489,7 +547,7 @@
         jump.textContent = fraction < .32 ? "−10 с" : "+10 с";
         jump.style.left = fraction < .32 ? "22%" : "78%";
         jump.animate([{opacity:1},{opacity:0}], {duration:700});
-        video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + (fraction < .32 ? -10 : 10)));
+        output().currentTime = Math.max(0, Math.min(video.duration, output().currentTime + (fraction < .32 ? -10 : 10)));
         showControls();
       } else toggleFullscreen();
     } else {
@@ -499,6 +557,13 @@
   video.addEventListener("pointercancel", () => { previousTap = undefined; });
   function updateFullscreen() {
     const expanded = document.fullscreenElement === theater || video.webkitDisplayingFullscreen;
+    lockButton.hidden = document.fullscreenElement !== theater || !navigator.maxTouchPoints;
+    if (!expanded) {
+      if (!unlock.hidden) lockTouches(false);
+      finishGesture();
+      video.style.filter = "";
+      delete video.dataset.light;
+    }
     setButtonState(fullscreen, expanded, expanded ? "Выйти из полноэкранного режима" : "На весь экран");
     showControls();
   }

@@ -22,6 +22,15 @@
     panel.querySelector("[data-cpu]").textContent = data.cpu == null ? missing : number.format(data.cpu) + " %";
     panel.querySelector("[data-memory]").textContent = data.total ? bytes(data.used) + " из " + bytes(data.total) : missing;
     panel.querySelector("[data-download]").textContent = data.speed == null ? missing : bytes(data.speed) + "/с";
+    const watching = document.querySelector("[data-watching]");
+    watching.textContent = data.watching ? (data.watching.length ? "" : "Сейчас никто не смотрит") : missing;
+    for (const row of data.watching || []) {
+      const line = document.createElement("p");
+      const time = Math.floor(row.position / 60) + ":" + String(row.position % 60).padStart(2, "0");
+      const quality = row.quality === "auto" ? "Авто" : row.quality ? row.quality + "p" : "Оригинал";
+      line.textContent = [row.user, row.title, time, row.cast ? "Google Cast" : quality].join(" · ");
+      watching.append(line);
+    }
     const stats = data.transcode;
     panel.querySelector("[data-encoder]").textContent = stats
       ? (stats.vaapi ? "VAAPI" : "CPU") + (stats.busy == null ? "" : " · GPU " + stats.busy + "%")

@@ -30,6 +30,7 @@ def candidates(user, viewing, releases, prefs, studio):
             quality = "2160p"
         ranked.append(((
             info_hash not in used, episode,
+            bool(not studio and prefs.last_studio and prefs.last_studio not in release["dubs"]),
             bool(prefs.quality and quality != prefs.quality),
             bool(prefs.codec and not CODECS[prefs.codec].search(title)),
             -(release.get("seeders") or 0),

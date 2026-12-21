@@ -1,10 +1,21 @@
 {% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrahead %}
+  {{ block.super }}
+  <script defer src="{% static 'server-metrics.js' %}"></script>
+{% endblock %}
 {% block breadcrumbs %}
   <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Главная</a> &rsaquo; Интеграции</div>
 {% endblock %}
 {% block content %}
   <section class="module" style="max-width: 72rem">
     <h2>Состояние сервера</h2>
+    <div data-metrics="{% url 'admin:server-metrics' %}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1rem;padding:1rem">
+      <div>Процессор<br><strong data-cpu>…</strong></div>
+      <div>Оперативная память<br><strong data-memory>…</strong></div>
+      <div>Загрузка TorrServer<br><strong data-download>…</strong></div>
+      <div>Активные пиры<br><strong data-peers>…</strong></div>
+    </div>
     <p>Диск приложения · {% if disk %}свободно <strong>{{ disk.free|filesizeformat }}</strong> из {{ disk.total|filesizeformat }}{% else %}нет данных{% endif %}</p>
     <div style="overflow-x: auto">
       <table style="width: 100%">

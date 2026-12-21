@@ -14,6 +14,11 @@ def current(user):
     return PlaybackPreference.objects.filter(user=user).first() or PlaybackPreference(user=user)
 
 
+def remember_studio(user, studio):
+    if studio in dubs.STUDIOS:
+        PlaybackPreference.objects.update_or_create(user=user, defaults={"last_studio": studio})
+
+
 def values(data):
     result = {}
     for name, choices in CHOICES.items():

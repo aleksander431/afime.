@@ -1,4 +1,7 @@
 Django>=5.2,<5.3
-gunicorn>=23,<24
+uvicorn>=0.34,<0.41
+a2wsgi>=1.10,<2
+websockets>=14,<16
+psutil>=6,<8
 psycopg[binary]>=3.2,<4
 whitenoise>=6.9,<7

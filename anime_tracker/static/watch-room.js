@@ -366,6 +366,28 @@
     autoplayBlocked = false;
     alignedRevision = undefined;
     nextCorrectionAt = 0;
+    if ("mediaSession" in navigator) {
+      // Keep native PiP controls on the same command path as the room toolbar.
+      const actions = {
+        play: () => send("play", position() >= video.duration ? 0 : position()),
+        pause: () => send("pause", position()),
+        seekto: ({ seekTime }) => send("seek", seekTime),
+        seekbackward: ({ seekOffset }) => send("seek", Math.max(0, position() - (seekOffset || 10))),
+        seekforward: ({ seekOffset }) => send("seek", Math.min(video.duration, position() + (seekOffset || 10))),
+      };
+      function bindActions(active) {
+        for (const [name, action] of Object.entries(actions)) {
+          try {
+            navigator.mediaSession.setActionHandler(name, active ? details => {
+              if (!guest && snapshot && !video.afimeCast) action(details);
+            } : null);
+          } catch { /* Some browsers only implement play and pause. */ }
+        }
+      }
+      video.addEventListener("enterpictureinpicture", () => bindActions(true), { signal: player.signal });
+      video.addEventListener("leavepictureinpicture", () => bindActions(false), { signal: player.signal });
+      player.signal.addEventListener("abort", () => bindActions(false), { once: true });
+    }
     video.addEventListener("afime-toggle", () => {
       if (!snapshot) return;
       const target = position();
@@ -402,8 +424,67 @@
     selectFile(event.target, event.submitter);
   });
   bindVideo();
-  poll();
-  setInterval(poll, 1000);
+  // Keep commands on the existing CSRF-protected endpoints. The socket only receives state.
+  let socket;
+  let lastPush = 0;
+  let retryAt = 0;
+  let retryDelay = 2000;
+  let suspended = false;
+  function connect() {
+    if (socket || stopped || suspended || !window.WebSocket || Date.now() < retryAt) return;
+    const url = new URL("live/", location.href);
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    retryAt = Date.now() + retryDelay;
+    try { socket = new WebSocket(url); } catch { return; }
+    const current = socket;
+    current.onmessage = async event => {
+      if (stopped || current !== socket) return;
+      try {
+        const state = JSON.parse(event.data);
+        lastPush = Date.now();
+        retryDelay = 2000;
+        if (connectionLost) {
+          connectionLost = false;
+          status.textContent = "";
+          schedulePresence();
+        }
+        await acceptState(state, performance.now());
+      } catch { current.close(); }
+    };
+    current.onclose = () => {
+      if (current !== socket) return;
+      socket = null;
+      lastPush = 0;
+      retryAt = Date.now() + retryDelay;
+      retryDelay = Math.min(retryDelay * 2, 60000);
+      if (!suspended) poll();
+    };
+  }
+  function refreshRoom() {
+    if (stopped || suspended) return;
+    if (lastPush && Date.now() - lastPush < 35000) {
+      applyState();
+      return;
+    }
+    if (lastPush) socket?.close();
+    connect();
+    poll();
+  }
+  window.addEventListener("pagehide", () => {
+    suspended = true;
+    socket?.close();
+    socket = null;
+    lastPush = 0;
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) {
+      suspended = false;
+      retryAt = 0;
+      refreshRoom();
+    }
+  });
+  refreshRoom();
+  setInterval(refreshRoom, 1000);
   if (guest) {
     const expiry = room.querySelector("time");
     const until = Date.parse(expiry.dateTime);

@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from . import media_services, mkv_player, playback, player, room_access
+from . import media_services, mkv_player, playback, player, preferences, room_access
 from .models import RoomInvitation, WatchRoom, WatchRoomPresence
 
 
@@ -97,13 +97,15 @@ def index(request):
     context = {
         "invites": invite_list(request),
         "room": room, "magnet_max_length": player.MAX_MAGNET_LENGTH,
-        "track_scope": room.info_hash,
+        "track_scope": f"{request.user.pk}:{room.info_hash}",
         "has_candidate": bool(request.session.get(CANDIDATE)), "room_magnet": room_magnet(room),
     }
     if room.media_revision:
         context["current_title"] = series_title(room.file_name)
         context["token"] = player.stream_token(request, room.info_hash, room.file_index, room.file_name, room.content_type)
         if room.content_type == "video/x-matroska":
+            prefs = preferences.current(request.user)
+            context["preferred_dub"] = prefs.studio or prefs.last_studio
             context["mkv"] = mkv_player.media_token(request, room.info_hash, room.file_index, room.external_audio)
     return render(request, "watch_room/index.html", context)
 

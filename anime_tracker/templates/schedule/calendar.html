@@ -63,16 +63,19 @@
   {% endif %}
 
   {% if pending %}
-    <section class="calendar-day calendar-pending" aria-labelledby="pending-calendar-events">
+    <section class="calendar-pending" aria-labelledby="pending-calendar-events">
       <h2 id="pending-calendar-events">Дата уточняется</h2>
-      <ul class="calendar-events">
+      <ul class="anime-grid">
         {% for event in pending %}
-          <li>
-            <a href="{% url 'anime-detail' event.anime.pk %}">{{ event.anime.title }}</a>
-            <p>
-              {{ event.label }}{% if event.partial_date %} · {{ event.partial_date }}{% endif %}
-              {% if event.awaiting_confirmation %} · Ждём подтверждения выхода{% endif %}
-            </p>
+          <li class="anime-card">
+            <a href="{% url 'anime-detail' event.anime.pk %}">
+              {% include "catalog/card-cover.html" with anime=event.anime only %}
+              <div class="anime-card-text">
+                <h3 title="{{ event.anime.title }}">{{ event.anime.title }}</h3>
+                <p>{{ event.label }}{% if event.partial_date %} · {{ event.partial_date }}{% endif %}</p>
+                {% if event.awaiting_confirmation %}<p>Ждём подтверждения выхода</p>{% endif %}
+              </div>
+            </a>
           </li>
         {% endfor %}
       </ul>

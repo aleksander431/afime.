@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
-from django.urls import reverse
+from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
@@ -35,13 +35,34 @@ def start(request):
     grant = CastStream.objects.create(
         owner=request.user, expires_at=now + timedelta(hours=6),
         info_hash=info_hash, file_index=index, file_name=name, content_type=content_type,
-        audio=audio, external_audio=external,
+        audio=audio, external_audio=external, in_room=request.POST.get("room") == "1",
     )
     return JsonResponse({
         "path": reverse("cast-media", args=[grant.pk, "master.m3u8" if audio else "video"]),
         "type": mkv_player.PLAYLIST_TYPE if audio else content_type,
         "stop": reverse("cast-stop", args=[grant.pk]),
     })
+
+
+@never_cache
+@login_required
+@require_POST
+def resume(request):
+    # Never attach a different account, room or episode to a browser-wide Cast session.
+    info_hash, index, _, _ = player.load_stream_token(request, request.POST.get("token", ""))
+    try:
+        match = resolve(request.POST.get("path", ""))
+    except Resolver404 as error:
+        raise Http404 from error
+    if match.url_name != "cast-media":
+        raise Http404
+    grant = get_object_or_404(
+        CastStream, pk=match.kwargs["pk"], owner=request.user, expires_at__gt=timezone.now(),
+        info_hash=info_hash, file_index=index, in_room=request.POST.get("room") == "1",
+    )
+    if match.kwargs["asset"] != ("master.m3u8" if grant.audio else "video"):
+        raise Http404
+    return JsonResponse({"stop": reverse("cast-stop", args=[grant.pk])})
 
 
 @never_cache

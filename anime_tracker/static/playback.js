@@ -80,7 +80,7 @@
     if (!remote) return;
     if (!remote.paused) ended = false;
     if (ended) return;
-    if (!remote.paused || remote.ended) hasPlayed = true;
+    if (!remote.paused || remote.ended || remote.currentTime > 0) hasPlayed = true;
     if (options) options.hidden = true;
     if (remote.ended) {
       ended = true;

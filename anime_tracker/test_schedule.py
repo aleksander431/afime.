@@ -161,6 +161,8 @@ class ScheduleTests(TestCase):
         self.assertContains(response, "Премьера с месяцем")
         self.assertContains(response, "2026-12")
         self.assertContains(response, "Дата уточняется")
+        self.assertContains(response, 'class="anime-card"', count=len(response.context["pending"]))
+        self.assertContains(response, 'class="anime-card-cover"', count=len(response.context["pending"]))
         self.assertContains(response, "Серия без даты")
         self.assertContains(response, "Ждём подтверждения выхода")
         self.assertNotContains(response, ">00:00</time>")

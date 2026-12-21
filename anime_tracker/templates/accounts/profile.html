@@ -48,6 +48,9 @@
               {% for value, label in choices.studio %}<option value="{{ value }}"{% if playback.studio == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
             </select></label>
           </div>
+          {% if last_studio and not playback.studio %}
+            <p class="account-hint">Если для тайтла ещё нет предпочтений, сначала ищем озвучку {{ last_studio }}.</p>
+          {% endif %}
           <button class="account-save" type="submit" aria-label="Сохранить настройки просмотра">Сохранить</button>
         </form>
       </section>
@@ -100,6 +103,7 @@
       {% if user.is_staff %}
         <section class="account-panel" aria-labelledby="account-admin-heading">
           <h2 id="account-admin-heading">Администрирование</h2>
+          <p class="account-hint">afime · версия {{ app_version }}</p>
           <a class="account-link" href="{% url 'admin:index' %}">Управление аккаунтами <span aria-hidden="true">›</span></a>
           {% if perms.anime_tracker.view_integrationcheck %}
             <a class="account-link" href="{% url 'admin:integrations' %}">Интеграции <span aria-hidden="true">›</span></a>

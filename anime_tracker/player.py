@@ -91,7 +91,8 @@ def page(request, status=200, **context):
         context["anime"] = anime
 
     if viewing and request.user.is_authenticated and "preferred_dub" not in context:
-        context["preferred_dub"] = preferred_dub(request.user, viewing["id"])
+        prefs = preferences.current(request.user)
+        context["preferred_dub"] = preferred_dub(request.user, viewing["id"]) or prefs.studio or prefs.last_studio
 
     saved = request.player_data.get("releases", {})
     source_view = saved.get("viewing")
@@ -351,6 +352,8 @@ def select(request):
             return_to_file=current_file if current_file in current.get("files", {}) else None,
             return_to_previous=bool(current.get("previous")),
         )
+    if viewing and request.user.is_authenticated and dub:
+        preferences.remember_studio(request.user, dub)
     torrent = {
         "hash": info_hash.lower(),
         "link": release["link"],
@@ -490,7 +493,7 @@ def watch(request, index):
         request, viewing=viewing, title=file["name"], token=token, mkv=mkv, index=index,
         auto_launch=bool(viewing and viewing.get("episode") and viewing["episode"] == torrent.get("auto_episode")),
         alternate_key=torrent.get("release_id") if torrent.get("alternatives") else None,
-        track_scope=torrent["hash"],
+        track_scope=f'{request.user.pk}:{torrent["hash"]}',
         files=sorted_files(torrent) if len(torrent["files"]) > 1 else {}, current_file=str(index),
         current_release=torrent.get("release_id"), return_to_previous=bool(torrent.get("previous")),
         magnet_mode=torrent.get("magnet_mode", False), **context,

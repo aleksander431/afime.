@@ -4,12 +4,13 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 from uuid import uuid4
 
+from asgiref.testing import ApplicationCommunicator
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase, override_settings
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import media_services
+from . import asgi, media_services
 from .models import EpisodeProgress, RoomInvitation, WatchRoom
 from .test_player import FILES, INFO_HASH, MAGNET, UpstreamResponse, json_response
 
@@ -27,6 +28,16 @@ class WatchRoomTests(TestCase):
         self.command = reverse("watch-room-command")
         self.presence = reverse("watch-room-presence")
         self.upstream = self.enterContext(patch("anime_tracker.media_services.opener.open"))
+
+    def test_live_snapshot_rejects_foreign_origin_and_missing_access(self):
+        headers = [(b"host", b"testserver"), (b"origin", b"https://testserver")]
+        scope = {"scheme": "wss", "path": "/together/live/", "headers": headers}
+        self.assertIsNone(asgi.snapshot(scope, None))
+        headers.append((b"cookie", self.client.cookies.output(header="", sep=";").strip().encode()))
+        self.assertEqual(asgi.snapshot(scope, None)["revision"], self.client.get(self.state).json()["revision"])
+        self.assertIsNone(asgi.snapshot(scope, "1"))
+        headers[1] = (b"origin", b"https://other.test")
+        self.assertIsNone(asgi.snapshot(scope, None))
 
     def prepare_source(self, files=FILES):
         self.upstream.side_effect = [
@@ -71,7 +82,11 @@ class WatchRoomTests(TestCase):
         room.content_type = "video/mp4"
         room.save()
         self.assertEqual(guest.get(view + "?state=1").json()["media_revision"], 1)
-        token = guest.get(view).context["token"]
+        guest_page = guest.get(view)
+        self.assertContains(guest_page, "data-pip")
+        self.assertNotContains(guest_page, "data-cinema")
+        self.assertContains(self.client.get(self.room), "data-pip")
+        token = guest_page.context["token"]
         stream = reverse("player-stream", args=[token])
         self.assertEqual(self.client.get(stream).status_code, 404)
         self.upstream.side_effect = [UpstreamResponse(b"test")]
@@ -359,3 +374,24 @@ class WatchRoomTests(TestCase):
             self.assertEqual(result.status_code, 400)
         self.assertEqual(self.client.post(reverse("watch-room-prepare"), {"magnet": "https://example.test/video"}).status_code, 302)
         self.upstream.assert_not_called()
+
+
+class RoomSocketTests(TransactionTestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_user(username="socket-viewer"))
+        self.cookie = self.client.cookies.output(header="", sep=";").strip().encode()
+
+    async def test_commit_pushes_state_and_disconnect_removes_listener(self):
+        socket = ApplicationCommunicator(asgi.application, {
+            "type": "websocket", "scheme": "wss", "path": "/together/live/",
+            "headers": [(b"host", b"testserver"), (b"origin", b"https://testserver"), (b"cookie", self.cookie)],
+        })
+        await socket.send_input({"type": "websocket.connect"})
+        self.assertEqual((await socket.receive_output(timeout=3))["type"], "websocket.accept")
+        self.assertEqual(json.loads((await socket.receive_output())["text"])["revision"], 0)
+        await WatchRoom.objects.acreate(pk=1, revision=1, media_revision=1, position=15)
+        state = json.loads((await socket.receive_output(timeout=3))["text"])
+        self.assertEqual((state["revision"], state["position"]), (1, 15))
+        await socket.send_input({"type": "websocket.disconnect", "code": 1000})
+        await socket.wait()
+        self.assertFalse(asgi.listeners)

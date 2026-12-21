@@ -66,6 +66,7 @@ urlpatterns = [
     path("player/episode/", player.choose_episode, name="player-episode"),
     path("player/resume/<int:record_id>/", player.resume, name="player-resume"),
     path("player/cast/", casting.start, name="cast-start"),
+    path("player/cast/resume/", casting.resume, name="cast-resume"),
     path("player/cast/<uuid:pk>/stop/", casting.stop, name="cast-stop"),
     path("player/cast/<uuid:pk>/<path:asset>", casting.media, name="cast-media"),
     path("player/stream/<str:token>/", player.stream, name="player-stream"),

@@ -58,13 +58,13 @@
     };
   }
 
-  function preferredTrack(tracks, saved) {
+  function preferredTrack(tracks, saved, matchLanguage = true) {
     if (!saved) return -1;
     const identities = tracks.map(trackIdentity);
     for (const matches of [
       track => saved.title && track.title === saved.title && track.language === saved.language,
       track => track.studios.some(studio => saved.studios?.includes(studio)),
-      track => saved.language && saved.language !== "und" && track.language === saved.language,
+      track => matchLanguage && saved.language && saved.language !== "und" && track.language === saved.language,
     ]) {
       const indices = identities.map((track, index) => matches(track) ? index : -1).filter(index => index >= 0);
       if (indices.length === 1) return indices[0];
@@ -330,8 +330,9 @@
       });
       if (!audio.length) audioSelect.add(new Option("По умолчанию", 0));
       audioSelect.parentElement.hidden = audio.length < 2;
-      const saved = preferredTrack(audio, preferences.audio);
-      const preferred = audio[saved] || audio.find(track => track.dubs?.includes(video.dataset.preferredDub));
+      const saved = preferredTrack(audio, preferences.audio, false);
+      const preferred = audio[saved] || audio.find(track => track.dubs?.includes(video.dataset.preferredDub))
+        || audio[preferredTrack(audio, preferences.audio)];
       if (preferred) audioSelect.value = preferred.id;
       playSource(Number(video.dataset.resumeAt), false, true);
     } catch {

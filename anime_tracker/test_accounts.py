@@ -9,6 +9,7 @@ from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from . import __version__
 from .accounts import LOGIN_LIMIT, LOGIN_WINDOW, token_digest
 from .models import AccountLink, LoginWindow
 
@@ -113,6 +114,8 @@ class AccountTests(TestCase):
         admin_profile = self.owner.get(profile)
         self.assertContains(admin_profile, "Управление аккаунтами")
         self.assertContains(admin_profile, "Интеграции")
+        self.assertContains(admin_profile, f"afime · версия {__version__}")
+        self.assertNotContains(response, f"afime · версия {__version__}")
         self.assertIn("no-store", response.headers["Cache-Control"])
         self.assertEqual(self.client.get(reverse("admin:anime_tracker_accountlink_add")).status_code, 302)
         self.assertEqual(self.client.get(reverse("logout")).status_code, 405)

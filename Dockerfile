@@ -19,4 +19,4 @@ RUN DJANGO_SECRET_KEY=collectstatic-only python manage.py collectstatic --noinpu
 
 USER app
 EXPOSE 8000
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--threads", "6", "anime_tracker.wsgi:application"]
+CMD ["uvicorn", "anime_tracker.asgi:application", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--ws-max-size", "1024", "--no-access-log"]

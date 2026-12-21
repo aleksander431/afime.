@@ -112,6 +112,14 @@ class PlayerTests(TestCase):
         receiver = Client()
         path = link["path"]
         self.assertNotIn(data["token"], path)
+        resume = reverse("cast-resume")
+        payload = {**data, "path": path}
+        self.assertEqual(client.post(resume, payload, HTTP_X_CSRFTOKEN=csrf).json()["stop"], link["stop"])
+        self.assertEqual(client.post(resume, {**payload, "room": 1}, HTTP_X_CSRFTOKEN=csrf).status_code, 404)
+        other_file = client.get("/player/watch/1/").context["token"]
+        wrong_file = {**payload, "token": other_file}
+        self.assertEqual(client.post(resume, wrong_file, HTTP_X_CSRFTOKEN=csrf).status_code, 404)
+        self.assertEqual(self.client.post(resume, payload).status_code, 404)
         self.assertEqual(receiver.options(path)["Access-Control-Allow-Origin"], "*")
         self.assertEqual(receiver.get(path + "/other").status_code, 404)
         self.client.force_login(get_user_model().objects.create_user(username="other"))

@@ -8,6 +8,28 @@
   const fullscreen = controls.querySelector("#video-fullscreen");
   const volume = controls.querySelector("#video-volume");
   const seek = controls.querySelector("#video-seek");
+  const menuVolume = controls.querySelector("[data-menu-volume]");
+  menuVolume.oninput = () => {
+    volume.value = menuVolume.value;
+    volume.dispatchEvent(new Event("input"));
+  };
+  function updateBuffer() {
+    const ranges = video.buffered;
+    const duration = video.duration;
+    const stops = [];
+    if (!video.afimeCast && Number.isFinite(duration) && duration > 0) {
+      for (let i = 0; i < ranges.length; i++) {
+        const start = Math.min(100, ranges.start(i) * 100 / duration);
+        const end = Math.min(100, ranges.end(i) * 100 / duration);
+        stops.push("transparent " + start + "%", "#ffffff80 " + start + "% " + end + "%", "transparent " + end + "%");
+      }
+    }
+    seek.style.setProperty("--buffer", stops.length ? "linear-gradient(to right," + stops.join(",") + ")" : "none");
+  }
+  for (const event of ["progress", "durationchange", "emptied", "seeked", "afime-cast-update"]) {
+    video.addEventListener(event, updateBuffer);
+  }
+  updateBuffer();
   const clock = controls.querySelector("#video-time");
   const inRoom = video.hasAttribute("data-room-player");
   const player = window.afimePlayer;
@@ -41,6 +63,21 @@
   }
   setting("cue-size", value => video.style.setProperty("--cue-size", value + "%"));
   setting("cue-color", value => video.style.setProperty("--cue-color", value));
+  const pip = controls.querySelector("[data-pip]");
+  pip.hidden = !(document.pictureInPictureEnabled && video.requestPictureInPicture);
+  for (const event of ["enterpictureinpicture", "leavepictureinpicture"]) {
+    video.addEventListener(event, () => {
+      const active = event === "enterpictureinpicture";
+      setButtonState(pip, active, active ? "Вернуть видео в плеер" : "Картинка в картинке");
+    });
+  }
+  pip.onclick = async () => {
+    menu.open = false;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await video.requestPictureInPicture();
+    } catch { player.message("Браузер не разрешил открыть отдельное окно."); }
+  };
   if (!inRoom) {
     setting("speed", value => { video.defaultPlaybackRate = video.playbackRate = Number(value); });
     controls.querySelector("[data-skip]").onclick = () => {
@@ -49,9 +86,13 @@
     };
     const cinema = controls.querySelector("[data-cinema]");
     const layout = theater.closest(".watch-layout");
+    const menuCinema = controls.querySelector("[data-menu-cinema]");
+    controls.querySelector("[data-menu-skip]").onclick = () => controls.querySelector("[data-skip]").click();
+    menuCinema.onclick = () => cinema.click();
     function updateCinema() {
       const active = layout.classList.contains("cinema");
       setButtonState(cinema, active, active ? "Выйти из режима кинотеатра" : "Режим кинотеатра");
+      menuCinema.textContent = cinema.title;
     }
     updateCinema();
     cinema.onclick = () => {
@@ -59,21 +100,6 @@
       updateCinema();
       menu.open = false;
       theater.scrollIntoView({block: "center"});
-    };
-    const pip = controls.querySelector("[data-pip]");
-    pip.hidden = !(document.pictureInPictureEnabled && video.requestPictureInPicture);
-    for (const event of ["enterpictureinpicture", "leavepictureinpicture"]) {
-      video.addEventListener(event, () => {
-        const active = event === "enterpictureinpicture";
-        setButtonState(pip, active, active ? "Вернуть видео в плеер" : "Картинка в картинке");
-      });
-    }
-    pip.onclick = async () => {
-      menu.open = false;
-      try {
-        if (document.pictureInPictureElement) await document.exitPictureInPicture();
-        else await video.requestPictureInPicture();
-      } catch { player.message("Браузер не разрешил открыть отдельное окно."); }
     };
     const sleep = controls.querySelector("[data-sleep]");
     let timer;
@@ -213,6 +239,7 @@
     const muted = target.muted || target.volume === 0;
     volume.value = muted ? "0" : String(Math.round(target.volume * 100));
     volume.style.setProperty("--fill", volume.value + "%");
+    menuVolume.value = volume.value;
     setButtonState(sound, muted, muted ? "Включить звук" : "Выключить звук");
   }
 

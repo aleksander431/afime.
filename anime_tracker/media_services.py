@@ -329,6 +329,26 @@ def find_catalog_releases(titles, *, episode=None, preferred_dub=None, refresh=F
     return merge_releases(candidates, rank=lambda release: catalog_release_rank(release, episode, preferred_dub)), partial
 
 
+def torrent_metrics():
+    rows = get_json(Request(
+        settings.TORRSERVER_URL + "/torrents", data=b'{"action":"list"}',
+        headers={"Content-Type": "application/json"},
+    ), PREPARATION_ERROR, timeout=3, max_bytes=4 * 1024 * 1024)
+    if not isinstance(rows, list):
+        raise MediaServiceError(PREPARATION_ERROR)
+    speed = peers = 0
+    for item in rows:
+        if not isinstance(item, dict):
+            raise MediaServiceError(PREPARATION_ERROR)
+        # TorrServer omits fields with zero values.
+        rate, active = item.get("download_speed", 0), item.get("active_peers", 0)
+        if type(rate) not in (int, float) or not 0 <= rate < 10**15 or type(active) is not int or active < 0:
+            raise MediaServiceError(PREPARATION_ERROR)
+        speed += rate
+        peers += active
+    return {"speed": int(speed), "peers": peers}
+
+
 def torrent_request(**payload):
     response = get_json(
         Request(

@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from .models import AccountAccess, AccountLink, CalendarPreference, LoginWindow
 from .notice_delivery import episodes_enabled
-from . import preferences
+from . import __version__, preferences
 from .schedule import CalendarTimezoneForm, saved_timezone, timezone_choices
 from .sequel_delivery import sequels_enabled
 
@@ -98,6 +98,8 @@ def profile(request):
 def profile_page(request, form, status=200):
     prefs = preferences.current(request.user)
     return render(request, "accounts/profile.html", {
+        "app_version": __version__,
+        "last_studio": dict(preferences.CHOICES["studio"]).get(prefs.last_studio) if prefs.last_studio else "",
         "playback": prefs, "choices": preferences.CHOICES,
         "mark_on_end": prefs.mark_on_end, "timezone_form": form,
         "timezones": timezone_choices(), "new_episode_notifications": episodes_enabled(request.user),

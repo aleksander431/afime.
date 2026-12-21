@@ -31,8 +31,9 @@
     <script defer data-player-module src="{% static 'direct-video.js' %}"></script>
   {% endif %}
   {% if user.is_authenticated and not invite %}
-    <form data-cast-source action="{% url 'cast-start' %}" method="post" hidden>
+    <form data-cast-source data-resume="{% url 'cast-resume' %}" action="{% url 'cast-start' %}" method="post" hidden>
       {% csrf_token %}
+      {% if room_player %}<input type="hidden" name="room" value="1">{% endif %}
       <input type="hidden" name="token" value="{{ token }}">
       {% if mkv %}<input type="hidden" name="mkv" value="{{ mkv }}">{% endif %}
     </form>

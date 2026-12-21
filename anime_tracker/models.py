@@ -242,6 +242,7 @@ class PlaybackPreference(models.Model):
     quality = models.CharField(max_length=5, blank=True)
     codec = models.CharField(max_length=8, blank=True)
     studio = models.CharField(max_length=32, blank=True)
+    last_studio = models.CharField(max_length=32, blank=True)
 
 
 class PlayerContext(models.Model):
@@ -432,6 +433,7 @@ class RoomInvitation(models.Model):
 
 
 class CastStream(models.Model):
+    in_room = models.BooleanField(default=False)
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     expires_at = models.DateTimeField(db_index=True)

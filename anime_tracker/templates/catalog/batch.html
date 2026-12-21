@@ -1,4 +1,4 @@
-<ul class="anime-grid" data-catalog-items>
+<ul class="anime-grid" data-catalog-items{% if form.include.value or form.exclude.value %} data-fill-catalog{% endif %}>
   {% for anime in listing.animes %}{% include "catalog/card.html" with anime=anime quick=True %}{% endfor %}
 </ul>
 {% include "catalog/more.html" with next_page=next_page fragment_name="catalog" only %}

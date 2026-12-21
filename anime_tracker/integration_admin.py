@@ -1,14 +1,17 @@
 from shutil import disk_usage
 
+import psutil
 from django.contrib.admin import AdminSite
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
+from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import path
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
-from . import integrations
+from . import integrations, media_services
 from .models import SyncState
 
 
@@ -17,9 +20,30 @@ class TrackerAdminSite(AdminSite):
 
     def get_urls(self):
         return [
+            path("integrations/metrics/", self.admin_view(self.metrics), name="server-metrics"),
             path("integrations/", self.admin_view(self.integrations_view), name="integrations"),
             *super().get_urls(),
         ]
+
+    @method_decorator(require_http_methods(["GET"]))
+    def metrics(self, request):
+        if not request.user.has_perm("anime_tracker.view_integrationcheck"):
+            raise PermissionDenied
+        data = cache.get("afime-server-metrics")
+        if data is None:
+            data = {}
+            try:
+                data["cpu"] = psutil.cpu_percent(interval=0.15)
+                memory = psutil.virtual_memory()
+                data.update(used=memory.total - memory.available, total=memory.total)
+            except (OSError, psutil.Error):
+                pass
+            try:
+                data.update(media_services.torrent_metrics())
+            except media_services.MediaServiceError:
+                pass
+            cache.set("afime-server-metrics", data, 5)
+        return JsonResponse(data)
 
     @method_decorator(require_http_methods(["GET", "HEAD", "POST"]))
     def integrations_view(self, request):

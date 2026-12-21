@@ -80,6 +80,29 @@ class IntegrationTests(TestCase):
             raise reply
         return BytesIO(reply if isinstance(reply, bytes) else json.dumps(reply).encode())
 
+    @patch("anime_tracker.media_services.opener.open")
+    def test_metrics_are_admin_only_and_aggregate_torrents(self, upstream):
+        endpoint = reverse("admin:server-metrics")
+        visitor = Client()
+        visitor.force_login(get_user_model().objects.create_user(username="limited", is_staff=True))
+        self.assertEqual(visitor.get(endpoint).status_code, 403)
+        upstream.assert_not_called()
+        upstream.return_value = BytesIO(json.dumps([
+            {"download_speed": 1024.25, "active_peers": 3, "total_peers": 20, "title": "private"},
+            {"download_speed": 512, "active_peers": 2}, {},
+        ]).encode())
+        stats = self.client.get(endpoint).json()
+        self.assertEqual(json.loads(upstream.call_args.args[0].data), {"action": "list"})
+        self.assertEqual((stats["peers"], stats["speed"]), (5, 1536))
+        self.assertNotIn("private", str(stats))
+        self.assertIn("cpu", stats)
+        self.assertGreater(stats["total"], 0)
+        self.assertEqual(self.client.get(endpoint).json(), stats)
+        upstream.assert_called_once()
+        cache.clear()
+        upstream.side_effect = OSError()
+        self.assertNotIn("speed", self.client.get(endpoint).json())
+
     def test_admin_get_shows_snapshot_without_calling_services(self):
         response = self.client.get(self.url)
         self.assertContains(response, "Ещё не проверено", count=3)

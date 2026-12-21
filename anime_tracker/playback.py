@@ -256,9 +256,10 @@ def open_episode(request, anime, number, torrent, index, *, indexed=()):
         )
     position = record.position_seconds if record and not record.watched else 0
     same_file = record and (record.last_file_id, record.last_file_index) == (mapping.pk, index)
+    prefs = preferences.current(request.user)
     return {
         "progress_token": token,
-        "preferred_dub": state.preferred_dub,
+        "preferred_dub": state.preferred_dub or prefs.studio or prefs.last_studio,
         "resume_at": position if same_file else 0,
         "other_position": position if not same_file else 0,
         "position_label": format_position(position),
@@ -330,9 +331,10 @@ def set_dub(request):
     if dub not in dubs.STUDIOS:
         return HttpResponseBadRequest()
     mapping, generation, _, _ = load_mapping(request, request.POST.get("token", ""))
-    ProgressState.objects.filter(
+    if ProgressState.objects.filter(
         pk=mapping.state_id, user=request.user, playback_generation=generation,
-    ).update(preferred_dub=dub)
+    ).update(preferred_dub=dub):
+        preferences.remember_studio(request.user, dub)
     return HttpResponse(status=204)
 
 

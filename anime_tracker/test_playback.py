@@ -7,7 +7,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from . import episodes, media_services, playback
+from . import episodes, media_services, playback, preferences
 from .models import Anime, EpisodeProgress, ProgressState, ReleaseFileMapping
 from .test_player import FILES, INFO_HASH, MAGNET
 
@@ -274,6 +274,8 @@ class PlaybackTests(TestCase):
             self.assertEqual(self.client.post(endpoint, {"token": token, "dub": "unknown"}).status_code, 400)
             self.assertEqual(self.client.post(endpoint, {"token": token, "dub": "anilibria"}).status_code, 204)
             self.assertEqual(ProgressState.objects.get(user=self.owner).preferred_dub, "anilibria")
+            self.assertEqual(preferences.current(self.owner).last_studio, "anilibria")
+            self.assertEqual(preferences.current(self.other).last_studio, "")
             self.assertEqual(guest.get(search_url, {"episode": 2}).context["preferred_dub"], None)
 
     def test_position_resumes_across_sessions_but_is_private(self):

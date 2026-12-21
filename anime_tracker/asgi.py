@@ -24,12 +24,21 @@ http = WSGIMiddleware(django_app, workers=16)
 listeners = set()
 
 
-def notify(sender, **kwargs):
+def notify(sender, instance, using, **kwargs):
+    # Capture the PK before Django clears it on deleted invitations.
+    pk = instance.pk
+
     def committed():
-        for loop, event in listeners.copy():
+        for loop, event, room_id, invite_id in listeners.copy():
+            if sender is RoomInvitation:
+                if invite_id != pk:
+                    continue
+            elif room_id is not None and room_id != pk:
+                continue
             if not loop.is_closed():
                 loop.call_soon_threadsafe(event.set)
-    transaction.on_commit(committed)
+
+    transaction.on_commit(committed, using=using)
 
 
 post_save.connect(notify, sender=WatchRoom)
@@ -40,12 +49,12 @@ post_delete.connect(notify, sender=RoomInvitation)
 def read_state(scope, guest_id):
     close_old_connections()
     try:
-        return snapshot(scope, guest_id)
+        return snapshot(scope, guest_id, with_room=True)
     finally:
         close_old_connections()
 
 
-def snapshot(scope, guest_id):
+def snapshot(scope, guest_id, *, with_room=False):
     try:
         scheme = "https" if scope["scheme"] == "wss" else "http"
         request = ASGIRequest({**scope, "scheme": scheme, "method": "GET"}, BytesIO())
@@ -64,7 +73,8 @@ def snapshot(scope, guest_id):
             if not user.is_authenticated or request.session.get(accounts.SESSION_VERSION, 0) != accounts.session_version(user.pk):
                 return None
             room = watch_room.current_room()
-        return watch_room.room_state(room, timezone.now())
+        state = watch_room.room_state(room, timezone.now())
+        return (room.pk, state) if with_room else state
     except DisallowedHost:
         return None
 
@@ -77,16 +87,25 @@ async def application(scope, receive, send):
         await send({"type": "websocket.close", "code": 4403})
         return
     changed = asyncio.Event()
-    listener = (asyncio.get_running_loop(), changed)
+    guest = match[1]
+    # Register before the first DB read so a concurrent commit cannot be missed.
+    listener = (asyncio.get_running_loop(), changed, None if guest else watch_room.ROOM_ID,
+                int(guest) if guest else None)
     listeners.add(listener)
     incoming = None
     try:
         while True:
             changed.clear()
-            state = await read_state(scope, match[1])
-            if state is None:
+            result = await read_state(scope, guest)
+            if result is None:
                 await send({"type": "websocket.close", "code": 4403})
                 return
+            room_id, state = result
+            if listener[2] != room_id:
+                previous = listener
+                listener = (*previous[:2], room_id, previous[3])
+                listeners.add(listener)
+                listeners.discard(previous)
             if incoming is None:
                 await send({"type": "websocket.accept"})
                 incoming = asyncio.create_task(receive())

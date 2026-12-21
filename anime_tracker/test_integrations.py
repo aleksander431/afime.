@@ -96,6 +96,8 @@ class IntegrationTests(TestCase):
         self.assertEqual((stats["peers"], stats["speed"]), (5, 1536))
         self.assertNotIn("private", str(stats))
         self.assertIn("cpu", stats)
+        self.assertIn("joined", stats["transcode"]["segments"])
+        self.assertIn("limit", stats["transcode"]["segments"])
         self.assertGreater(stats["total"], 0)
         self.assertEqual(self.client.get(endpoint).json(), stats)
         with patch("anime_tracker.viewing.active", return_value=[{"user": "viewer"}]):

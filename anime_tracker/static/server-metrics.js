@@ -39,6 +39,12 @@
       watching.append(line);
     }
     const stats = data.transcode;
+    const segments = stats?.segments;
+    panel.querySelector("[data-segment-cache]").textContent = segments
+      ? (segments.limit ? bytes(segments.bytes) + " из " + bytes(segments.limit) : "Выключен") : missing;
+    panel.querySelector("[data-segment-counts]").textContent = segments
+      ? "Из кеша " + segments.hits + " · объединено " + segments.joined +
+        " · новых " + segments.misses + " · ошибок " + segments.failures : missing;
     panel.querySelector("[data-encoder]").textContent = stats
       ? (stats.vaapi ? "VAAPI" : "CPU") + (stats.busy == null ? "" : " · GPU " + stats.busy + "%")
         + " · лимит " + stats.limit : missing;

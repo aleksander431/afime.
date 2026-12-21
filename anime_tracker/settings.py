@@ -29,6 +29,7 @@ def bounded_int(name, default, minimum, maximum):
     return value
 
 
+SEGMENT_CACHE_MB = bounded_int("AFIME_SEGMENT_CACHE_MB", 64, 0, 512)
 TRANSCODE_LIMIT = bounded_int("AFIME_TRANSCODE_LIMIT", 2, 1, 8)
 RELEASE_SYNC_INTERVAL_SECONDS = bounded_int("RELEASE_SYNC_INTERVAL_SECONDS", 1800, 60, 86400)
 RELEASE_SYNC_BATCH_SIZE = bounded_int("RELEASE_SYNC_BATCH_SIZE", 50, 1, 50)

@@ -396,3 +396,34 @@ class RoomSocketTests(TransactionTestCase):
         await socket.send_input({"type": "websocket.disconnect", "code": 1000})
         await socket.wait()
         self.assertFalse(asgi.listeners)
+
+    async def test_other_rooms_and_guest_revocation_do_not_wake_member(self):
+        room = await WatchRoom.objects.acreate(pk=1)
+        owner = await get_user_model().objects.aget(username="socket-viewer")
+        invite = await RoomInvitation.objects.acreate(
+            owner=owner, room=room, expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        session = await self.client.asession()
+        await session.aset(f"room-pass-{invite.pk}", True)
+        await session.asave()
+
+        async def connect(path):
+            channel = ApplicationCommunicator(asgi.application, {
+                "type": "websocket", "scheme": "wss", "path": path,
+                "headers": [(b"host", b"testserver"), (b"origin", b"https://testserver"), (b"cookie", self.cookie)],
+            })
+            await channel.send_input({"type": "websocket.connect"})
+            self.assertEqual((await channel.receive_output(timeout=3))["type"], "websocket.accept")
+            await channel.receive_output()
+            return channel
+
+        member = await connect("/together/live/")
+        guest = await connect(f"/together/guest/{invite.pk}/live/")
+        await WatchRoom.objects.acreate(pk=2)
+        await invite.adelete()
+        self.assertEqual((await guest.receive_output(timeout=3))["code"], 4403)
+        self.assertTrue(await member.receive_nothing(timeout=.15))
+        await member.send_input({"type": "websocket.disconnect", "code": 1000})
+        await member.wait()
+        await guest.wait()
+        self.assertFalse(asgi.listeners)

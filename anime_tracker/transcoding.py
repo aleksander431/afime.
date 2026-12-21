@@ -21,12 +21,14 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
 from . import mkv_player, player
+from .segment_pool import SegmentPool
 from .room_access import guest_media, protect_stream
 
 RATES = {360: 1000, 480: 2000, 720: 4000, 1080: 8000, 1440: 14000, 2160: 25000}
 SECONDS = 6
 DEVICE = "/dev/dri/renderD128"
 LIMIT = settings.TRANSCODE_LIMIT
+segments = SegmentPool(settings.SEGMENT_CACHE_MB * 1024 * 1024)
 slots = threading.BoundedSemaphore(LIMIT)
 probes = threading.BoundedSemaphore(2)
 lock = threading.Lock()
@@ -178,19 +180,12 @@ def encode(source, info, audio, height, start, hardware):
     return data
 
 
-def segment(source, info, audio, height, start, viewer):
+def encode_segment(source, info, audio, height, start):
     if not slots.acquire(timeout=3):
-        return HttpResponse(status=503, headers={"Retry-After": "3"})
+        return None
     try:
         hardware = gpu() and not cache.get("vaapi-cooldown")
         begin = monotonic()
-        viewer = sha256(viewer.encode()).digest()
-        with lock:
-            for key in list(sessions):
-                if begin - sessions[key]["at"] > 60:
-                    del sessions[key]
-            previous = sessions.get(viewer, {})
-            sessions[viewer] = dict(previous, at=begin, height=height, input=info["bitrate"], gpu=hardware)
         try:
             data = encode(source, info, audio, height, start, hardware)
         except (subprocess.CalledProcessError, ValueError):
@@ -201,12 +196,28 @@ def segment(source, info, audio, height, start, viewer):
             data = encode(source, info, audio, height, start, False)
         elapsed = monotonic() - begin
         duration = min(SECONDS, info["duration"] - start)
-        with lock:
-            sessions[viewer].update(at=monotonic(), gpu=hardware, speed=round(duration/max(.001, elapsed), 2),
-                                    output=round(len(data)*8/duration))
-        return FileResponse(io.BytesIO(data), content_type="video/mp2t")
+        return data, hardware, round(duration / max(.001, elapsed), 2)
     finally:
         slots.release()
+
+
+def segment(source, info, audio, height, start, viewer):
+    # The torrent identifies immutable contents, including external audio file indexes.
+    key = (settings.TORRSERVER_URL, source[0], source[1], audio, height, start, RATES[height], SECONDS)
+    result = segments.get(key, lambda: encode_segment(source, info, audio, height, start))
+    if result is None:
+        return HttpResponse(status=503, headers={"Retry-After": "3"})
+    data, hardware, speed = result
+    duration = min(SECONDS, info["duration"] - start)
+    viewer = sha256(viewer.encode()).digest()
+    with lock:
+        now = monotonic()
+        for key in list(sessions):
+            if now - sessions[key]["at"] > 60:
+                del sessions[key]
+        sessions[viewer] = dict(at=now, height=height, input=info["bitrate"], gpu=hardware,
+                                speed=speed, output=round(len(data)*8/duration))
+    return FileResponse(io.BytesIO(data), content_type="video/mp2t")
 
 
 def metrics():
@@ -217,7 +228,7 @@ def metrics():
         busy = int(Path("/sys/class/drm/renderD128/device/gpu_busy_percent").read_text())
     except (OSError, ValueError):
         pass
-    return dict(vaapi=gpu() and not cache.get("vaapi-cooldown"), busy=busy, limit=LIMIT, sessions=live)
+    return dict(vaapi=gpu() and not cache.get("vaapi-cooldown"), busy=busy, limit=LIMIT, sessions=live, segments=segments.stats())
 
 
 preview_slot = threading.BoundedSemaphore(1)
@@ -229,7 +240,7 @@ def preview(info_hash, index, second):
     key = f"frame:{info_hash}:{index}:{second}"
     frame = cache.get(key)
     if frame is None:
-        if not preview_slot.acquire(blocking=False):
+        if segments.stats()["pending"] >= LIMIT or not preview_slot.acquire(blocking=False):
             return HttpResponse(status=204)
         try:
             info = probe(info_hash, index)

@@ -1,0 +1,6 @@
+<section class="anime-section" id="{{ anchor }}">
+  <h2 id="{{ anchor }}-title">{{ heading }}</h2>
+  <ul class="related-cards" aria-labelledby="{{ anchor }}-title" tabindex="0">
+    {% for item in cards %}{% include "catalog/card.html" with anime=item only %}{% endfor %}
+  </ul>
+</section>

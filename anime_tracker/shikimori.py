@@ -69,7 +69,9 @@ query AnimeCard($id: String!) {
     animes(ids: $id, limit: 1) {
         """ + ANIME_FIELDS + """
         releasedOn { year month day }
-        description synonyms
+        description synonyms duration
+        studios { name }
+        screenshots { originalUrl }
         genres { id name russian kind }
         """ + RELATIONS_FIELD + """
     }
@@ -292,6 +294,18 @@ def metadata(row):
     ):
         if remote in row:
             fields[local] = normalize(row[remote])
+    if isinstance(row.get("screenshots"), list):
+        fields["banner_url"] = next((
+            url for shot in row["screenshots"]
+            if isinstance(shot, dict) and (url := web_url(shot.get("originalUrl")))
+        ), "")
+    if isinstance(row.get("studios"), list):
+        fields["studios"] = list(dict.fromkeys(
+            name for studio in row["studios"]
+            if isinstance(studio, dict) and (name := text(studio.get("name"), 120))
+        ))[:8]
+    if "duration" in row:
+        fields["duration"] = episode_count(row["duration"]) or None
     if "description" in row:
         fields["description"] = text(row["description"], 30000)
     if isinstance(row.get("synonyms"), list):

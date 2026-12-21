@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from .catalog import PAGE_SIZE, SUGGEST_LIMIT
 from .models import (
-    Anime, AnimeRelation, CalendarPreference, CatalogPage, EpisodeProgress, ListEntry, ProgressState,
+    Anime, AnimeRating, AnimeRelation, CalendarPreference, CatalogPage, EpisodeProgress, ListEntry, ProgressState,
     ReleaseFileMapping,
 )
 
@@ -215,7 +215,8 @@ class CatalogTests(TestCase):
     def test_detail_saves_relations_and_offers_the_synonym_to_player(self):
         self.api.side_effect = [api_response([anime_row(
             synonyms=["Записки аптекаря"],
-            description="Описание аниме.",
+            description="Описание аниме.", duration=24, studios=[{"name": "Example Studio"}],
+            screenshots=[{"originalUrl": "javascript:alert(1)"}, {"originalUrl": "https://example.test/banner.jpg"}],
             releasedOn={"year": 2024, "month": 3},
             poster={"mainUrl": "javascript:alert(1)"},
             nextEpisodeAt="2099-01-02T01:00:00+09:00",
@@ -230,6 +231,9 @@ class CatalogTests(TestCase):
         )])]
         response = self.client.get(reverse("anime-detail", args=[54492]))
         self.assertContains(response, "Записки аптекаря")
+        self.assertContains(response, "Example Studio")
+        self.assertContains(response, "24 мин")
+        self.assertContains(response, "https://example.test/banner.jpg")
         self.assertContains(response, reverse("anime-watch", args=[54492]))
         self.assertContains(response, reverse("anime-detail", args=[58514]))
         self.assertContains(response, 'class="related-cards"')
@@ -237,7 +241,7 @@ class CatalogTests(TestCase):
         self.assertContains(response, "https://example.test/sequel.webp")
         self.assertContains(response, 'class="card-score"')
         html = response.content.decode()
-        self.assertLess(html.index('id="anime-relations"'), html.index('id="anime-overview"'))
+        self.assertLess(html.index('id="anime-overview"'), html.index('id="anime-relations"'))
         self.assertEqual(self.request_variables(), {"ids": "58514", "limit": 1})
         self.assertContains(response, "2024-03")
         self.assertNotContains(response, "javascript:")
@@ -299,6 +303,30 @@ class CatalogTests(TestCase):
         self.assertEqual(self.request_variables(), {"ids": "56975,58514", "limit": 2})
         self.assertContains(self.client.get(url), "https://example.test/sequel.webp")
         self.api.assert_called_once()
+
+    def test_card_suggestions_are_personal_and_do_not_duplicate_related_titles(self):
+        now = timezone.now()
+        def title(pk, genre):
+            return Anime.objects.create(
+                pk=pk, name=f"Anime {pk}", synced_at=now, details_synced_at=now, score=9,
+                poster_url=f"https://example.test/{pk}.jpg", genres=[{**GENRE, "id": genre}],
+            )
+
+        current = title(1, 8)
+        similar = title(2, 8)
+        sequel = title(3, 8)
+        AnimeRelation.objects.create(source=current, related_id=sequel.pk, kind="sequel", title=sequel.name)
+        favorite = title(4, 9)
+        recommendation = title(5, 9)
+        AnimeRating.objects.create(user=self.user, anime=favorite, value=9)
+        ListEntry.objects.create(user=self.user, anime=title(6, 9), status="watching")
+        url = reverse("anime-detail", args=[current.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.context["similar"], [similar])
+        self.assertEqual(response.context["recommended"], [recommendation])
+        self.client.force_login(get_user_model().objects.create_user(username="another-viewer"))
+        self.assertNotContains(self.client.get(url), 'id="recommended"')
+        self.api.assert_not_called()
 
     def test_detail_shows_genre_tags_and_the_next_episode_in_the_profile_timezone(self):
         CalendarPreference.objects.create(user=self.user, timezone="Asia/Tokyo")

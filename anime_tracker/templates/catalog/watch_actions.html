@@ -1,15 +1,16 @@
 <div class="anime-actions" data-watch-actions>
+  <a class="icon-action" href="{% url 'account' %}#notification-settings" title="Настройки уведомлений" aria-label="Настройки уведомлений">{% include "icon.html" with icon="bell" only %}</a>
   {% if resume_episode %}
     <form method="post" action="{% url 'player-resume' resume_episode.pk %}?ctx=new">
       {% csrf_token %}
-      <button type="submit">Продолжить{% if anime.kind != "movie" %} · серия {{ resume_episode.number }}{% endif %}</button>
+      <button type="submit">{% include "icon.html" with icon="play" only %}Продолжить{% if anime.kind != "movie" %} · серия {{ resume_episode.number }}{% endif %}</button>
     </form>
     <a class="anime-source" href="{% url 'anime-watch' anime.pk %}{% if anime.kind != 'movie' %}?episode={{ resume_episode.number }}{% endif %}">Выбрать раздачу</a>
   {% else %}
     {% if episode_next or anime.kind == "movie" %}
       <form method="post" action="{% url 'anime-watch' anime.pk %}?episode={{ episode_next|default:1 }}">
         {% csrf_token %}
-        <button type="submit" class="icon-action icon-primary" aria-label="Смотреть{% if episode_next %} · серия {{ episode_next }}{% endif %}" title="Смотреть{% if episode_next %} · серия {{ episode_next }}{% endif %}">{% include "icon.html" with icon="play" only %}</button>
+        <button type="submit">{% include "icon.html" with icon="play" only %}{% if episode_next and episode_next > 1 %}Смотреть · серия {{ episode_next }}{% else %}Начать смотреть{% endif %}</button>
       </form>
     {% endif %}
     <a class="anime-source" href="{% url 'anime-watch' anime.pk %}{% if episode_next %}?episode={{ episode_next }}{% elif anime.kind == 'movie' %}?episode=1{% endif %}">Выбрать раздачу</a>

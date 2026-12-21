@@ -8,6 +8,9 @@
       {% if episode_next %}<a href="{% url 'anime-watch' anime.pk %}?episode={{ episode_next }}">Найти раздачи{% if anime.kind != "movie" %} для серии {{ episode_next }}{% endif %}</a>{% endif %}
     </div>
 
+    {% if episode_total %}
+      <progress class="episode-meter" aria-label="Прогресс просмотра" max="{{ episode_total }}" value="{{ episode_marks.watched|length }}"></progress>
+    {% endif %}
     {% if episode_page.object_list %}
       <form action="{% url 'episode-change' anime.pk %}" method="post" class="episode-grid" data-inline-form>
         {% csrf_token %}
@@ -37,31 +40,34 @@
     {% endif %}
 
     {% if anime.kind != "movie" %}
-      <div class="episode-forms">
-        {% if not episode_total %}
+      <details class="episode-manage"{% if episode_error %} open{% endif %}>
+        <summary>Отметить несколько серий</summary>
+        <div class="episode-forms">
+          {% if not episode_total %}
+            <form action="{% url 'episode-change' anime.pk %}" method="post" data-inline-form>
+              {% csrf_token %}
+              <input type="hidden" name="operation" value="mark">
+              <input type="hidden" name="episode_page" value="{{ episode_page.number }}">
+              <label for="episode-number">Номер серии</label>
+              <div class="personal-controls">
+                <input id="episode-number" type="number" name="number" min="1" max="{{ episode_max }}" required>
+                <button id="episode-mark" type="submit">Отметить серию</button>
+              </div>
+            </form>
+          {% endif %}
           <form action="{% url 'episode-change' anime.pk %}" method="post" data-inline-form>
             {% csrf_token %}
-            <input type="hidden" name="operation" value="mark">
+            <input type="hidden" name="operation" value="through">
+            <input type="hidden" name="version" value="{{ episode_marks.version }}">
             <input type="hidden" name="episode_page" value="{{ episode_page.number }}">
-            <label for="episode-number">Номер серии</label>
+            <label for="episode-through">Отметить серии с 1 по</label>
             <div class="personal-controls">
-              <input id="episode-number" type="number" name="number" min="1" max="{{ episode_max }}" required>
-              <button id="episode-mark" type="submit">Отметить серию</button>
+              <input id="episode-through" type="number" name="number" min="1" max="{{ episode_max }}" required>
+              <button id="episode-mark-through" type="submit">Отметить диапазон</button>
             </div>
           </form>
-        {% endif %}
-        <form action="{% url 'episode-change' anime.pk %}" method="post" data-inline-form>
-          {% csrf_token %}
-          <input type="hidden" name="operation" value="through">
-          <input type="hidden" name="version" value="{{ episode_marks.version }}">
-          <input type="hidden" name="episode_page" value="{{ episode_page.number }}">
-          <label for="episode-through">Отметить серии с 1 по</label>
-          <div class="personal-controls">
-            <input id="episode-through" type="number" name="number" min="1" max="{{ episode_max }}" required>
-            <button id="episode-mark-through" type="submit">Отметить диапазон</button>
-          </div>
-        </form>
-      </div>
+        </div>
+      </details>
     {% endif %}
   </div>
   <p class="personal-feedback" data-inline-feedback role="alert" hidden></p>

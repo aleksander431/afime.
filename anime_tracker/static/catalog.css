@@ -54,15 +54,15 @@
 .home-lead { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr); gap: 1rem; }
 .home-resume:has(#resume-strip) { margin-bottom: clamp(1.25rem, 3vw, 2.5rem); }
 .home-resume .home-section { margin-top: 0; }
-.home-feature, .anime-detail { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(ellipse at top right, #3d6559, transparent 63%), var(--surface); border: 1px solid var(--line); border-radius: 1.25rem; }
-.home-feature::after, .anime-detail::after { position: absolute; content: ""; inset: 0; z-index: -1; background: linear-gradient(92deg, #132125 13%, #132125e8 40%, #13212584 72%, #13212532), linear-gradient(0deg, #132125e8, transparent 60%); }
+.home-feature { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(ellipse at top right, #3d6559, transparent 63%), var(--surface); border: 1px solid var(--line); border-radius: 1.25rem; }
+.home-feature::after { position: absolute; content: ""; inset: 0; z-index: -1; background: linear-gradient(92deg, #132125 13%, #132125e8 40%, #13212584 72%, #13212532), linear-gradient(0deg, #132125e8, transparent 60%); }
 .cover-backdrop { position: absolute; z-index: -2; height: 120%; width: 82%; inset: -10% 0 auto auto; object-fit: cover; object-position: 65% 42%; filter: blur(12px) saturate(.82); }
 .home-feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6rem, 26%); align-items: end; gap: 1rem; padding: clamp(1rem, 3vw, 2.4rem); min-height: 18rem; }
 .home-feature-copy { align-self: center; }
 .home-feature h1 { margin: 0 0 .5rem; }
 .home-feature-copy > p { margin: .45rem 0 1rem; color: var(--muted); }
 .home-feature-copy .feature-status { color: var(--accent); font-size: .85rem; font-weight: 650; }
-.home-feature .poster, .anime-detail .poster { border: 1px solid #91b0a77d; border-radius: .75rem; box-shadow: 0 1rem 2rem #0c141870; }
+.home-feature .poster { border: 1px solid #91b0a77d; border-radius: .75rem; box-shadow: 0 1rem 2rem #0c141870; }
 .home-feature-empty { grid-template-columns: minmax(0, 1fr); min-height: 14rem; }
 .home-feature-carousel { position: relative; display: grid; min-width: 0; }
 .home-feature-slide { grid-area: 1 / 1; }
@@ -246,29 +246,16 @@
 .personal-sequels p { margin: .45rem 0; }
 .sequel-links { margin: .6rem 0; }
 .personal-sequels { grid-column: 1 / -1; }
-.anime-detail { display: grid; grid-template-columns: clamp(8rem, 19vw, 14rem) minmax(0, 1fr); align-items: center; column-gap: clamp(1rem, 3.5vw, 3rem); padding: clamp(1rem, 3vw, 2rem); }
-.detail-heading { min-width: 0; }
-.detail-heading h1 { max-width: 24ch; margin-bottom: .75rem; }
 .anime-status { color: var(--accent); font-weight: 650; margin: 0 0 .5rem; }
-.anime-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .65rem; margin: 0; }
-.anime-facts div { min-width: 0; padding: .48rem .7rem; background: #152328d9; border: 1px solid #6c8b8054; border-radius: .5rem; }
-.anime-facts dt { font-size: .78rem; color: var(--muted); }
-.anime-facts dd { margin: 0; }
-.detail-meta { margin-top: 1.15rem; }
 .anime-aliases { margin-top: .6rem; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 .anime-aliases ul { margin: .4rem 0; padding-inline-start: 1.25rem; }
 .anime-aliases summary, .watch-episode-menu summary, .release-full-title summary { width: fit-content; color: var(--accent); cursor: pointer; }
 .anime-source { display: inline-block; font-size: .9rem; }
-.detail-meta .anime-source { margin-top: .45rem; }
 .anime-other-search { margin-top: .8rem; overflow-wrap: anywhere; }
 .anime-other-search summary { cursor: pointer; color: var(--muted); }
 .detail-nav { display: flex; flex-wrap: wrap; gap: .35rem 1rem; padding: .8rem 0; border-bottom: 1px solid var(--line); }
 .detail-nav a { padding: .2rem .25rem; font-size: .9rem; color: var(--accent); text-decoration: none; }
 .detail-nav a:hover { text-decoration: underline; }
-.detail-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(18rem, 1fr); gap: clamp(1rem, 3vw, 2rem); }
-.detail-main { grid-area: 1 / 1; min-width: 0; }
-.detail-personal { grid-area: 1 / 2; min-width: 0; }
-.detail-body section { scroll-margin-top: 1rem; }
 .detail-tags { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1.15rem 0 0; padding: 0; list-style: none; }
 .detail-tags li { min-width: 0; max-width: 100%; }
 .detail-tag { display: block; padding: .22rem .55rem; border: 1px solid var(--line); border-radius: .45rem; background: var(--panel); font-size: .84rem; overflow-wrap: anywhere; }
@@ -727,8 +714,6 @@
   .rating-stars:has(.rating-star:hover) .rating-star:is(:hover, :has(~ .rating-star:hover)) { color: var(--highlight); }
 }
 @media (max-width: 57rem) {
-  .detail-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .detail-main, .detail-personal { grid-area: auto; }
   .calendar-days { gap: .3rem; }
   .calendar-days .calendar-day { min-height: 2.65rem; padding: 0; }
   .calendar-cell-heading { height: 100%; display: grid; place-items: center; }
@@ -763,11 +748,8 @@
 @media (max-width: 35rem) {
   .home-feature h1 { font-size: clamp(1.25rem, 5.3vw, 2rem); }
   .anime-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
-  .anime-detail { grid-template-columns: clamp(3.8rem, 20vw, 6rem) minmax(0, 1fr); align-items: start; gap: .65rem; }
-  .detail-heading h1 { font-size: clamp(1.125rem, 5.3vw, 1.75rem); }
   .anime-actions { gap: .45rem; }
   .anime-actions .catalog-button, .anime-actions button { padding-inline: .65rem; }
-  .anime-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .library-search { grid-template-columns: minmax(0, 1fr); }
   .catalog-query { grid-template-columns: minmax(0, 1fr) auto; }
   .catalog-query > div:first-child { grid-column: 1 / -1; }

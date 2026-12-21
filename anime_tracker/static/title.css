@@ -1,0 +1,136 @@
+.title-card {
+  --rail: clamp(16rem, 21vw, 17.25rem);
+  --space: clamp(1rem, 2vw, 1.6rem);
+  --overlap: 7.75rem;
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  gap: var(--space);
+  align-items: start;
+}
+.title-card :is(section, form, h2) { scroll-margin-top: 1.25rem; }
+.title-banner {
+  grid-column: 1 / -1;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  min-height: clamp(16rem, 24vw, 21rem);
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  padding: 6rem var(--space) 1.5rem calc(var(--rail) + var(--space));
+  background: radial-gradient(ellipse at top right, #44726a, var(--panel));
+  border-radius: 1.15rem;
+}
+.title-banner img, .title-banner::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+  z-index: -1;
+}
+.title-banner .title-blur { filter: blur(16px); transform: scale(1.12); z-index: -2; }
+.title-banner::after {
+  content: "";
+  background: linear-gradient(180deg, #0712170a, #07121722 26%, #071217bc 72%, #091416f7);
+  box-shadow: inset 0 0 0 1px #ffffff15;
+  border-radius: inherit;
+}
+.title-heading { min-width: 0; flex: 1; text-shadow: 0 1px 5px #0008; }
+.title-heading h1 { margin: 0; font-size: clamp(1.55rem, 2.5vw, 2.35rem); line-height: 1.13; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.title-heading .anime-status { font-size: .85rem; }
+.original-title { margin: .4rem 0 0; font-size: .95rem; color: #d7e3e2; overflow-wrap: anywhere; }
+.title-score { display: grid; justify-items: end; gap: .3rem; }
+.title-score strong { font-size: 1.4rem; }
+.title-score span { color: var(--highlight); }
+.title-score a { font-size: .84rem; text-decoration: none; background: #142328cc; padding: .28rem .75rem; border: 1px solid #ffffff40; border-radius: .55rem; }
+.title-score a:hover { border-color: var(--accent); }
+.title-sidebar {
+  position: relative;
+  display: grid;
+  margin-top: calc(-1 * (var(--space) + var(--overlap)));
+  padding-left: .9rem;
+  gap: .85rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.title-sidebar > .poster {
+  border-radius: .9rem;
+  border: 1px solid #ffffff38;
+  box-shadow: 0 12px 30px #0004;
+}
+.title-card .anime-actions { display: grid; grid-template-columns: auto 1fr; gap: .5rem; }
+.title-card .anime-actions form button {
+  display: flex; align-items: center; justify-content: center; gap: .4rem; width: 100%;
+  font-size: .89rem; min-height: 44px; padding: .5rem .3rem;
+}
+.anime-actions .action-icon:has(use[href="#af-play"]) { width: 17px; height: 17px; }
+.title-card .anime-actions .anime-source { grid-column: 1 / -1; text-align: center; font-size: .85rem; text-decoration: none; }
+.title-card .anime-actions:not(:has(form)) .anime-source { grid-column: 2; background: var(--accent-panel); padding: .65rem; border-radius: .55rem; }
+.title-card .anime-source:hover { text-decoration: underline; }
+.title-card #my-anime { margin: 0; padding: 0; background: none; border: none; }
+#my-anime > h2 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.title-card .personal-actions { gap: .55rem; }
+.title-card .personal-bookmark { padding: 0; }
+.title-card .personal-bookmark button { border-radius: .65rem; background: var(--surface); }
+.status-menu { background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; }
+.status-menu summary { display: flex; align-items: center; justify-content: space-between; gap: .35rem; padding: .55rem .75rem; min-height: 42px; font-size: .88rem; cursor: pointer; }
+.status-menu summary::after { content: ""; width: 7px; height: 7px; border: solid var(--accent); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.status-menu[open] summary::after { transform: rotate(225deg); }
+.status-menu .status-tags { display: grid; gap: .18rem; padding: .25rem; border-top: 1px solid var(--line); }
+.status-menu .status-tags button { text-align: left; border-radius: .45rem; border-color: transparent; background: transparent; }
+.status-menu .status-tags button:is(:hover,[aria-pressed=true]) { background: var(--accent-panel); }
+.title-card .personal-remove { margin: .35rem .65rem .65rem; font-size: .78rem; color: var(--muted); }
+.title-card .rating-star { min-height: 2rem; font-size: 1.18rem; }
+.title-card .personal-rating { margin-top: .35rem; }
+.title-facts, .title-overview { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; }
+.title-facts dl { display: grid; gap: .8rem; margin: 0; }
+.title-facts dt { color: var(--muted); font-size: .79rem; }
+.title-facts dd { margin: 0; font-size: .92rem; overflow-wrap: anywhere; }
+.title-facts .anime-source { margin-top: .65rem; }
+.title-content { min-width: 0; padding-right: .9rem; }
+.title-overview { padding: 0 var(--space) var(--space); overflow: hidden; }
+.title-overview .detail-nav { flex-wrap: nowrap; overflow: auto; scrollbar-width: thin; gap: 1.25rem; padding: 0; }
+.title-overview .detail-nav a { white-space: nowrap; padding: .85rem 0; color: var(--muted); border-bottom: 2px solid transparent; }
+.title-overview .detail-nav a:is(:hover,[aria-current]) { color: var(--accent); text-decoration: none; border-color: var(--accent); }
+#title-description { margin: 1rem 0 0; line-height: 1.65; font-size: .96rem; overflow-wrap: anywhere; }
+#title-description.collapsed { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.description-toggle { background: none; color: var(--accent); padding: .25rem 0; font-size: .85rem; }
+.title-card .detail-tags { margin-top: .85rem; }
+.title-card .detail-tag { border-radius: 2rem; padding: .25rem .7rem; background: #ffffff06; }
+.title-card .detail-schedule { background: #ffffff04; border: none; border-top: 1px solid var(--line); border-radius: 0; padding: 1rem var(--space); margin: 1.2rem calc(-1 * var(--space)) calc(-1 * var(--space)); }
+.detail-schedule [data-countdown-to] { color: var(--accent); }
+.title-card #my-episodes { padding: var(--space); margin-top: 1rem; }
+.episode-meter { display: block; width: 100%; height: .32rem; border: none; border-radius: 1rem; overflow: hidden; background: var(--line); accent-color: var(--accent); margin: .85rem 0 1rem; }
+.episode-meter::-webkit-progress-bar { background: var(--line); }
+.episode-meter::-webkit-progress-value { background: var(--accent); }
+.episode-manage summary { margin-top: .85rem; cursor: pointer; width: fit-content; color: var(--muted); font-size: .85rem; }
+.title-card .related-cards { scrollbar-width: thin; }
+.title-card .related-cards .anime-card { flex-basis: min(19rem, 89%); }
+.title-card .related-cards .anime-card-cover { overflow: hidden; }
+.title-card .related-cards .poster { position: absolute; inset: 0; }
+.title-card .related-cards .anime-card-text { min-height: 7.4rem; padding: .7rem; }
+.title-card .related-cards .card-score { font-size: .66rem; top: auto; bottom: .25rem; }
+@media (max-width: 50rem) {
+  .title-card { grid-template-columns: minmax(0,1fr); gap: .9rem; --thumb: clamp(5.25rem, 24vw, 9rem); }
+  .title-sidebar { display: contents; }
+  .title-banner, .title-sidebar > .poster { grid-area: 1 / 1; }
+  .title-banner { padding: 5.5rem .85rem 1rem calc(var(--thumb) + 1.6rem); min-height: 15rem; flex-direction: column; align-items: start; justify-content: end; gap: .6rem; }
+  .title-heading { flex: none; width: 100%; }
+  .title-heading h1 { font-size: clamp(1.15rem, 4vw, 1.7rem); }
+  .title-heading .anime-status, .original-title { font-size: .76rem; }
+  .title-score { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+  .title-score strong { font-size: 1rem; }
+  .title-score a { font-size: .75rem; padding: .18rem .45rem; }
+  .title-sidebar > .poster { width: var(--thumb); align-self: end; z-index: 1; margin: 0 0 .85rem .8rem; }
+  .title-content { padding: 0; }
+  .title-facts { order: 1; }
+  .title-facts dl { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .title-card .personal-rating { margin: 0; }
+  .title-card #my-rating:not(:target, :has(.errorlist)) { display: none; }
+  .title-card .rating-stars { width: 100%; }
+  .title-card .rating-star { font-size: 1.35rem; }
+  .title-card .detail-schedule { gap: .8rem; }
+  .title-card .detail-schedule-episode { padding-inline-start: .6rem; }
+}

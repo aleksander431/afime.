@@ -1,9 +1,11 @@
 {% extends "catalog/base.html" %}
 {% load static %}
-{% block title %}{{ anime.title|default:"Карточка аниме" }} · Anime Tracker{% endblock %}
+{% block title %}{{ anime.title|default:"Карточка аниме" }} · afime{% endblock %}
 {% block extra_head %}
   {{ block.super }}
+  <link rel="stylesheet" href="{% static 'title.css' %}">
   <script src="{% static 'personal-actions.js' %}" defer></script>
+  <script src="{% static 'title.js' %}" defer></script>
 {% endblock %}
 {% block content %}
   {% if problem %}
@@ -16,40 +18,56 @@
   {% endif %}
 
   {% if anime %}
-      <article class="anime-detail">
-        {% if anime.poster_url %}<img class="cover-backdrop" src="{{ anime.poster_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
-        {% include "catalog/poster.html" with anime=anime only %}
-        <div class="detail-heading">
+    <article class="title-card">
+      <header class="title-banner">
+        {% if anime.poster_url %}<img class="title-blur" src="{{ anime.poster_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
+        {% if anime.banner_url %}<img class="title-scene" src="{{ anime.banner_url }}" alt="" referrerpolicy="no-referrer" fetchpriority="high">{% endif %}
+        <div class="title-heading">
           <p class="anime-status">{{ anime.kind_label }} · {{ anime.status_label }}</p>
           <h1>{{ anime.title }}</h1>
-          {% include "catalog/watch_actions.html" %}
+          {% if anime.name and anime.name != anime.title %}<p class="original-title">{{ anime.name }}</p>{% endif %}
         </div>
-      </article>
-
-      <div class="detail-body">
-        <div class="detail-personal">{% include "library/actions.html" %}</div>
-        <div class="detail-main">
+        <div class="title-score">
+          {% if anime.score %}<strong title="Рейтинг Shikimori"><span aria-hidden="true">★</span> {{ anime.score }}</strong>{% endif %}
+          <a href="#my-rating" data-score-link>{% if personal_rating %}Моя оценка · {{ personal_rating }}{% else %}Оценить{% endif %}</a>
+        </div>
+      </header>
+      <div class="title-sidebar">
+        {% include "catalog/poster.html" with anime=anime only %}
+        {% include "catalog/watch_actions.html" %}
+        {% include "library/actions.html" %}
+        <section class="title-facts" aria-label="Информация о тайтле">
+          <dl>
+            <div><dt>Формат</dt><dd>{{ anime.kind_label }}</dd></div>
+            <div><dt>Статус</dt><dd>{{ anime.status_label }}</dd></div>
+            {% if anime.kind != "movie" %}<div><dt>Серии</dt><dd>{% include "catalog/episodes.html" with anime=anime only %}</dd></div>{% endif %}
+            {% if anime.duration %}<div><dt>Длительность</dt><dd>{{ anime.duration }} мин</dd></div>{% endif %}
+            {% if anime.studios %}<div><dt>Студия</dt><dd>{{ anime.studios|join:", " }}</dd></div>{% endif %}
+            <div><dt>Начало показа</dt><dd>{{ anime.aired_on|default:"Дата уточняется" }}</dd></div>
+            {% if anime.released_on %}<div><dt>Окончание показа</dt><dd>{{ anime.released_on }}</dd></div>{% endif %}
+          </dl>
+          {% if anime.other_titles %}
+            <details class="anime-aliases">
+              <summary>Другие названия</summary>
+              <ul>{% for title in anime.other_titles %}<li>{{ title }}</li>{% endfor %}</ul>
+            </details>
+          {% endif %}
+          {% if anime.source_url %}<a class="anime-source" href="{{ anime.source_url }}" rel="noreferrer">На Shikimori ↗</a>{% endif %}
+        </section>
+      </div>
+      <div class="title-content">
+        <section class="title-overview" id="anime-overview">
           <nav class="detail-nav" aria-label="Разделы карточки">
-            {% if related_cards %}<a href="#anime-relations">Связанные аниме</a>{% endif %}
-            {% if anime.description %}<a href="#anime-overview">Описание</a>{% endif %}
+            <a href="#anime-overview" aria-current="location">О тайтле</a>
             {% if episode_marks %}<a href="#my-episodes">{% if anime.kind == "movie" %}Просмотр{% else %}Серии{% endif %}</a>{% endif %}
-            <a href="#my-anime">Мои отметки</a>
+            {% if related_cards %}<a href="#anime-relations">Связанное</a>{% endif %}
+            {% if similar %}<a href="#similar">Похожее</a>{% endif %}
+            {% if recommended %}<a href="#recommended">Рекомендации</a>{% endif %}
           </nav>
-          <div class="detail-meta">
-            <dl class="anime-facts">
-              <div><dt>Серии</dt><dd>{% include "catalog/episodes.html" with anime=anime only %}</dd></div>
-              <div><dt>Начало показа</dt><dd>{{ anime.aired_on|default:"Дата уточняется" }}</dd></div>
-              {% if anime.released_on %}<div><dt>Окончание показа</dt><dd>{{ anime.released_on }}</dd></div>{% endif %}
-              {% if anime.score %}<div><dt>Рейтинг Shikimori</dt><dd>{{ anime.score }} из 10</dd></div>{% endif %}
-            </dl>
-            {% if anime.other_titles %}
-              <details class="anime-aliases">
-                <summary>Другие названия</summary>
-                <ul>{% for title in anime.other_titles %}<li>{{ title }}</li>{% endfor %}</ul>
-              </details>
-            {% endif %}
-            {% if anime.source_url %}<a class="anime-source" href="{{ anime.source_url }}" rel="noreferrer">На Shikimori</a>{% endif %}
-          </div>
+          {% if anime.description %}
+            <p id="title-description">{{ anime.description|linebreaksbr }}</p>
+            <button type="button" class="description-toggle" hidden aria-expanded="false" aria-controls="title-description">Подробнее</button>
+          {% endif %}
           {% if anime.genres %}
             <ul class="detail-tags" aria-label="Жанры и темы">
               {% for genre in anime.genres %}
@@ -77,30 +95,32 @@
                   <small>Ждём подтверждения выхода</small>
                 {% elif release_event.at %}
                   <time datetime="{{ release_event.at|date:'c' }}">{{ release_event.at|date:"j E" }} · {{ release_event.at|time:"H:i" }}</time>
+                  <small data-countdown-to="{{ release_event.at|date:'c' }}"></small>
                 {% else %}
                   <small>Дата уточняется</small>
                 {% endif %}
               </div>
             </section>
           {% endif %}
-          {% if related_cards %}
-            <section class="anime-section" id="anime-relations">
-              <h2 id="anime-relations-title">Связанные аниме</h2>
-              <ul class="related-cards" aria-labelledby="anime-relations-title" tabindex="0">
-                {% for relation, related in related_cards %}
-                  {% include "catalog/card.html" with anime=related relation_label=relation.label only %}
-                {% endfor %}
-              </ul>
-            </section>
-          {% endif %}
-          {% if anime.description %}
-            <section class="anime-section" id="anime-overview">
-              <h2>Описание</h2>
-              <p>{{ anime.description|linebreaksbr }}</p>
-            </section>
-          {% endif %}
-          {% if episode_marks %}{% include "library/episodes.html" %}{% endif %}
-        </div>
+        </section>
+        {% if episode_marks %}{% include "library/episodes.html" %}{% endif %}
+        {% if related_cards %}
+          <section class="anime-section" id="anime-relations">
+            <h2 id="anime-relations-title">Связанные аниме</h2>
+            <ul class="related-cards" aria-labelledby="anime-relations-title" tabindex="0">
+              {% for relation, related in related_cards %}
+                {% include "catalog/card.html" with anime=related relation_label=relation.label only %}
+              {% endfor %}
+            </ul>
+          </section>
+        {% endif %}
+        {% if similar %}
+          {% include "catalog/title_row.html" with cards=similar heading="Похожее" anchor="similar" only %}
+        {% endif %}
+        {% if recommended %}
+          {% include "catalog/title_row.html" with cards=recommended heading="По вашим оценкам" anchor="recommended" only %}
+        {% endif %}
       </div>
+    </article>
   {% endif %}
 {% endblock %}

@@ -40,9 +40,13 @@ for (const panel of document.querySelectorAll("[data-inline-panel]")) {
       panel.querySelector("[data-inline-content]").replaceWith(updated);
       const actions = template.content.querySelector("[data-watch-actions]");
       if (actions) document.querySelector("[data-watch-actions]")?.replaceWith(actions);
+      const rating = updated.querySelector("[data-score]");
+      const link = document.querySelector("[data-score-link]");
+      if (rating && link) link.textContent = rating.dataset.score ? "Моя оценка · " + rating.dataset.score : "Оценить";
       if (focused) {
         const target = document.getElementById(focused) || panel.querySelector("[data-inline-fallback]");
-        target?.focus({ preventScroll: true });
+        const menu = target?.closest("details:not([open])");
+        (menu?.querySelector("summary") || target)?.focus({ preventScroll: true });
       }
     } catch {
       feedback.textContent = "Не удалось сохранить отметку. Попробуйте ещё раз.";

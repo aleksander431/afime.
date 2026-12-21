@@ -1,5 +1,4 @@
 <div class="anime-actions" data-watch-actions>
-  <a class="icon-action" href="{% url 'account' %}#notification-settings" title="Настройки уведомлений" aria-label="Настройки уведомлений">{% include "icon.html" with icon="bell" only %}</a>
   {% if resume_episode %}
     <form method="post" action="{% url 'player-resume' resume_episode.pk %}?ctx=new">
       {% csrf_token %}

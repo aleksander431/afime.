@@ -60,14 +60,14 @@
   border: 1px solid #ffffff38;
   box-shadow: 0 12px 30px #0004;
 }
-.title-card .anime-actions { display: grid; grid-template-columns: auto 1fr; gap: .5rem; }
+.title-card .anime-actions { display: grid; gap: .5rem; }
 .title-card .anime-actions form button {
   display: flex; align-items: center; justify-content: center; gap: .4rem; width: 100%;
   font-size: .89rem; min-height: 44px; padding: .5rem .3rem;
 }
 .anime-actions .action-icon:has(use[href="#af-play"]) { width: 17px; height: 17px; }
-.title-card .anime-actions .anime-source { grid-column: 1 / -1; text-align: center; font-size: .85rem; text-decoration: none; }
-.title-card .anime-actions:not(:has(form)) .anime-source { grid-column: 2; background: var(--accent-panel); padding: .65rem; border-radius: .55rem; }
+.title-card .anime-actions .anime-source { text-align: center; font-size: .85rem; text-decoration: none; }
+.title-card .anime-actions:not(:has(form)) .anime-source { background: var(--accent-panel); padding: .65rem; border-radius: .55rem; }
 .title-card .anime-source:hover { text-decoration: underline; }
 .title-card #my-anime { margin: 0; padding: 0; background: none; border: none; }
 #my-anime > h2 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }

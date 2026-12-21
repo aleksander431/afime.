@@ -28,6 +28,7 @@
       <p id="video-error" role="status" hidden></p>
       <button id="video-retry" type="button" hidden>Повторить с этого места</button>
     </div>
+    <script defer data-player-module data-player-library src="{% url 'player-script' 'hls-1.7.3.min.js' %}"></script>
     <script defer data-player-module src="{% static 'direct-video.js' %}"></script>
   {% endif %}
   {% if user.is_authenticated and not invite %}
@@ -44,6 +45,7 @@
     <script defer data-player-module src="{% static 'cast.js' %}"></script>
   {% endif %}
   {% include "player/controls.html" %}
+  <script defer data-player-module src="{% static 'quality.js' %}"></script>
   <p class="player-message" data-player-message role="status" hidden></p>
   <div class="player-next-overlay" data-player-next-overlay hidden>
     <span data-countdown></span>

@@ -50,6 +50,10 @@ if [[ ${AFIME_DOCKER_SUDO:-0} == 1 ]]; then
     docker_command=(sudo docker)
 fi
 compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" --profile rutracker)
+if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAPI:-auto} != off ]]; then
+    export AFIME_RENDER_GID=$(stat -c %g /dev/dri/renderD128)
+    compose+=(-f "$release/compose.vaapi.yaml")
+fi
 "${compose[@]}" config --quiet
 "${compose[@]}" up -d --build --wait --wait-timeout 120
 echo "afime обновлён до $tag."

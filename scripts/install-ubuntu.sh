@@ -123,6 +123,10 @@ if [[ ! -e "$root/scripts/update-ubuntu.sh" ]]; then
 fi
 
 compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" "${profile[@]}")
+if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAPI:-auto} != off ]]; then
+    export AFIME_RENDER_GID=$(stat -c %g /dev/dri/renderD128)
+    compose+=(-f "$release/compose.vaapi.yaml")
+fi
 "${compose[@]}" config --quiet
 if (( ${#profile[@]} )); then
     echo 'Подготавливаем JacRed для RuTracker.'

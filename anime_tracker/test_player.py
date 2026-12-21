@@ -133,6 +133,31 @@ class PlayerTests(TestCase):
         self.assertEqual(client.post(link["stop"], HTTP_X_CSRFTOKEN=csrf).status_code, 204)
         self.assertEqual(receiver.get(path).status_code, 404)
 
+    @patch("anime_tracker.transcoding.shutil.which", return_value="ffmpeg")
+    @patch("anime_tracker.transcoding.probe")
+    def test_quality_is_session_bound_and_cast_permission_can_be_revoked(self, probe, _which):
+        client, _ = self.prepare_player(FILES)
+        watch = client.get("/player/watch/4/")
+        token = watch.context["token"]
+        path = reverse("quality", args=["file", token, "0", "info"])
+        self.assertContains(watch, path)
+        self.assertEqual(Client().get(path).status_code, 404)
+        probe.assert_not_called()
+        probe.return_value = {"width": 2560, "height": 1440, "duration": 7}
+        self.assertEqual(list(client.get(path).json()["levels"]), ["360", "480", "720", "1080", "1440"])
+        prefix = path.removesuffix("info")
+        for asset in ("2160/master.m3u8", "auto/2160.m3u8", "auto/2160-0.ts", "720/720-2.ts",
+                      "720/1440-0.ts"):
+            self.assertEqual(client.get(prefix + asset).status_code, 404)
+        csrf = client.cookies["csrftoken"].value
+        link = client.post(reverse("cast-start"), {"token": token, "quality": "1440"},
+                           HTTP_X_CSRFTOKEN=csrf).json()
+        receiver = Client()
+        self.assertContains(receiver.get(link["path"]), "1440.m3u8")
+        self.assertNotIn(token, link["path"])
+        self.assertEqual(client.post(link["stop"], HTTP_X_CSRFTOKEN=csrf).status_code, 204)
+        self.assertEqual(receiver.get(link["path"]).status_code, 404)
+
     def test_cast_hls_uses_selected_audio_and_expires(self):
         client, _ = self.prepare_player([{"id": 9, "path": "episode.mkv"}])
         watch = client.get("/player/watch/9/")

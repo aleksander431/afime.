@@ -11,7 +11,7 @@ from django.urls import path
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
-from . import integrations, media_services
+from . import integrations, media_services, transcoding
 from .models import SyncState
 
 
@@ -31,7 +31,7 @@ class TrackerAdminSite(AdminSite):
             raise PermissionDenied
         data = cache.get("afime-server-metrics")
         if data is None:
-            data = {}
+            data = {"transcode": transcoding.metrics()}
             try:
                 data["cpu"] = psutil.cpu_percent(interval=0.15)
                 memory = psutil.virtual_memory()

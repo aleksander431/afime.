@@ -557,6 +557,7 @@ afime-strip[compact] .strip-forward { right: 0; }
   font: inherit;
   cursor: pointer;
 }
+.video-settings label select[data-quality-url] { max-width: 62%; font-size: .92em; }
 .video-settings option { background: #10171b; color: white; }
 .video-auto-next input {
   appearance: none;

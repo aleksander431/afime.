@@ -162,7 +162,9 @@
     subtitleSelect.parentElement.hidden = true;
     directButton.hidden = true;
     if (previousSource) previousSource.hidden = true;
-    if (external) {
+    if (video.dataset.transcode && useHls) {
+      waitForVideo("Готовим видео в выбранном качестве…", "Не удалось изменить качество. Выберите оригинал.", limits.start);
+    } else if (external) {
       waitForVideo("Готовим поток с внешней озвучкой MKA…", "Не удалось подготовить поток с внешней озвучкой MKA.", limits.start);
     } else if (useHls) {
       waitForVideo("Готовим поток MKV…", "TorrServer не смог подготовить поток MKV.", limits.start);
@@ -182,7 +184,7 @@
     if (useHls) {
       const retryPath = attempt ? `retry/${attempt}/` : "";
       attempt++;
-      url = video.dataset.master.replace("/0/master.m3u8", `/${audioSelect.value}/${retryPath}master.m3u8`);
+      url = video.dataset.transcode || video.dataset.master.replace("/0/master.m3u8", `/${audioSelect.value}/${retryPath}master.m3u8`);
     }
     if (useHls && !usingNative) {
       hls = new Hls({
@@ -226,6 +228,12 @@
     feedback("ready");
   }
 
+  video.addEventListener("afime-quality", () => {
+    if (!source) return;
+    const { position, resume } = currentPlayback();
+    audioSelect.parentElement.hidden = audioTracks.length < 2;
+    playSource(position, resume, true);
+  });
   audioSelect.addEventListener("change", () => {
     const { position, resume } = currentPlayback();
     const track = audioTracks.find(item => String(item.id) === audioSelect.value);
@@ -262,6 +270,7 @@
   directButton.addEventListener("click", () => {
     audioSelect.parentElement.hidden = true;
     const { position, resume } = currentPlayback();
+    video.dispatchEvent(new Event("afime-original"));
     playSource(position, resume, false);
   });
   video.addEventListener("error", () => {
@@ -334,10 +343,12 @@
       const preferred = audio[saved] || audio.find(track => track.dubs?.includes(video.dataset.preferredDub))
         || audio[preferredTrack(audio, preferences.audio)];
       if (preferred) audioSelect.value = preferred.id;
+      video.dispatchEvent(new Event("afime-audio-ready"));
       playSource(Number(video.dataset.resumeAt), false, true);
     } catch {
       if (signal.aborted || controller.signal.aborted) return;
       audioSelect.add(new Option("По умолчанию", 0));
+      video.dispatchEvent(new Event("afime-audio-ready"));
       playSource(Number(video.dataset.resumeAt), false, true);
     }
   }

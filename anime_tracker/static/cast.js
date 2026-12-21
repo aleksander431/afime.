@@ -196,6 +196,7 @@
       clearTimeout(messageTimer);
       player.message("Подключаем телевизор…");
       const body = new FormData(form);
+      body.set("quality", video.dataset.quality || "");
       body.set("audio", document.getElementById("mkv-audio")?.value || "0");
       const response = await fetch(form.action, {method: "POST", body, signal});
       if (!response.ok) throw new Error();
@@ -203,7 +204,7 @@
       const info = new chrome.cast.media.MediaInfo(new URL(pending.path, location.origin).href, pending.type);
       info.metadata = new chrome.cast.media.GenericMediaMetadata();
       info.metadata.title = document.querySelector(".watch-file")?.textContent.trim() || "afime";
-      if (body.has("mkv")) {
+      if (body.has("mkv") && !body.get("quality")) {
         info.hlsSegmentFormat = chrome.cast.media.HlsSegmentFormat.FMP4;
         info.hlsVideoSegmentFormat = chrome.cast.media.HlsVideoSegmentFormat.FMP4;
       }

@@ -1,0 +1,6 @@
+services:
+  web:
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    group_add:
+      - "${AFIME_RENDER_GID:?Set the render device group ID}"

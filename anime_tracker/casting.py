@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from . import mkv_player, player
+from . import mkv_player, player, transcoding
 from .models import CastStream
 
 
@@ -30,6 +30,10 @@ def start(request):
             if len(audio) > 16 or not any(track["id"] == audio for track in external):
                 raise Http404
 
+    quality = request.POST.get("quality", "")
+    if quality and quality not in ("auto", *map(str, transcoding.RATES)):
+        raise Http404
+    asset = f"quality/{quality}/master.m3u8" if quality else ("master.m3u8" if audio else "video")
     now = timezone.now()
     CastStream.objects.filter(expires_at__lte=now).delete()
     grant = CastStream.objects.create(
@@ -38,8 +42,8 @@ def start(request):
         audio=audio, external_audio=external, in_room=request.POST.get("room") == "1",
     )
     return JsonResponse({
-        "path": reverse("cast-media", args=[grant.pk, "master.m3u8" if audio else "video"]),
-        "type": mkv_player.PLAYLIST_TYPE if audio else content_type,
+        "path": reverse("cast-media", args=[grant.pk, asset]),
+        "type": mkv_player.PLAYLIST_TYPE if audio or quality else content_type,
         "stop": reverse("cast-stop", args=[grant.pk]),
     })
 
@@ -60,7 +64,9 @@ def resume(request):
         CastStream, pk=match.kwargs["pk"], owner=request.user, expires_at__gt=timezone.now(),
         info_hash=info_hash, file_index=index, in_room=request.POST.get("room") == "1",
     )
-    if match.kwargs["asset"] != ("master.m3u8" if grant.audio else "video"):
+    valid = {f"quality/{q}/master.m3u8" for q in ("auto", *transcoding.RATES)}
+    valid.add("master.m3u8" if grant.audio else "video")
+    if match.kwargs["asset"] not in valid:
         raise Http404
     return JsonResponse({"stop": reverse("cast-stop", args=[grant.pk])})
 
@@ -81,7 +87,12 @@ def media(request, pk, asset):
         response = HttpResponse(status=204)
     else:
         grant = get_object_or_404(CastStream, pk=pk, expires_at__gt=timezone.now(), owner__is_active=True)
-        if grant.audio:
+        if asset.startswith("quality/"):
+            response = transcoding.serve(
+                request, (grant.info_hash, grant.file_index, grant.external_audio),
+                grant.audio or "0", asset.removeprefix("quality/"), grant.pk.hex,
+            )
+        elif grant.audio:
             source = (grant.info_hash, grant.file_index, grant.pk.hex, grant.external_audio)
             prefix = reverse("cast-media", args=[pk, "video.m3u8"])
             response = mkv_player.serve_hls(request, source, grant.audio, asset, prefix)

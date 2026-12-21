@@ -1,0 +1,274 @@
+"""Stateless, seekable HLS. Encode only requested segments, never the whole release."""
+import io
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import threading
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+from time import monotonic
+from urllib.parse import urlencode
+
+from django.conf import settings
+from django.core.cache import cache
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
+
+from . import mkv_player, player
+from .room_access import guest_media, protect_stream
+
+RATES = {360: 1000, 480: 2000, 720: 4000, 1080: 8000, 1440: 14000, 2160: 25000}
+SECONDS = 6
+DEVICE = "/dev/dri/renderD128"
+LIMIT = settings.TRANSCODE_LIMIT
+slots = threading.BoundedSemaphore(LIMIT)
+probes = threading.BoundedSemaphore(2)
+lock = threading.Lock()
+sessions = {}
+INPUT = ["-protocol_whitelist", "http,https,tcp,tls", "-format_whitelist",
+         "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,flv,asf", "-rw_timeout", "12000000"]
+
+
+def url(info_hash, index):
+    query = urlencode({"link": info_hash, "index": index, "play": ""})
+    return f"{settings.TORRSERVER_URL}/stream/video?{query}"
+
+
+def probe(info_hash, index):
+    key = f"video-info:{info_hash}:{index}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    if not probes.acquire(timeout=2):
+        raise TimeoutError
+    try:
+        output = subprocess.check_output([
+            "ffprobe", "-v", "error", *INPUT, "-show_entries",
+            "format=duration,bit_rate:stream=index,codec_type,width,height,pix_fmt,codec_name:stream_disposition=attached_pic",
+            "-of", "json", url(info_hash, index),
+        ], timeout=22, stderr=subprocess.DEVNULL)
+        raw = json.loads(output)
+        streams = raw["streams"]
+        video = next((v for v in streams if v["codec_type"] == "video"
+                      and not v.get("disposition", {}).get("attached_pic")), None)
+        duration = float(raw["format"]["duration"])
+        if not video or not 0 < duration <= 86400:
+            raise ValueError
+        result = dict(width=int(video["width"]), height=int(video["height"]), duration=duration,
+                      bitrate=int(raw["format"].get("bit_rate") or 0), video=video["index"],
+                      decode=video.get("codec_name") in {"h264", "hevc", "vp9"}
+                      and video.get("pix_fmt") in {"yuv420p", "yuv420p10le"}
+                      and not (video.get("codec_name") == "h264" and video.get("pix_fmt") == "yuv420p10le"),
+                      subtitles=any(s["codec_type"] == "subtitle" for s in streams),
+                      audio=[s["index"] for s in streams if s["codec_type"] == "audio"])
+        cache.set(key, result, 3600)
+        return result
+    finally:
+        probes.release()
+
+
+def output_width(info, height):
+    return max(2, int(info["width"] * height / info["height"]) // 2 * 2)
+
+
+def levels(info):
+    return [h for h in RATES if h <= info["height"] and info["width"] >= 2]
+
+
+def subtitle_lines(request, token, audio, info):
+    if not info.get("subtitles") or not token:
+        return []
+    prefix = reverse("player-mkv-hls", args=[token, audio, "video.m3u8"])
+    response = mkv_player.serve_hls(request, mkv_player.load_token(request, token), audio, "master.m3u8", prefix)
+    if response.status_code != 200:
+        return []
+    lines = []
+    for line in response.content.decode().splitlines():
+        if line.startswith("#EXT-X-MEDIA:") and "TYPE=SUBTITLES" in line:
+            match = re.search(r'URI="(?:[^"]*/)?subs/([0-9]+)\.m3u8"', line)
+            if match:
+                target = prefix.removesuffix("video.m3u8") + "subs/" + match[1] + ".m3u8"
+                line = line.replace(match[0], f'URI="{target}"')
+                lines.append(re.sub(r'GROUP-ID="[^"]*"', 'GROUP-ID="subs"', line))
+    return lines
+
+
+def master(info, quality, subtitles=()):
+    lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-INDEPENDENT-SEGMENTS"]
+    lines.extend(subtitles)
+    group = ',SUBTITLES="subs"' if subtitles else ""
+    for h in levels(info):
+        if quality in ("auto", str(h)):
+            width = output_width(info, h)
+            lines.extend([f"#EXT-X-STREAM-INF:BANDWIDTH={RATES[h]*1200 + 192000},RESOLUTION={width}x{h}{group}",
+                          f"{h}.m3u8"])
+    if len(lines) == 3 + len(subtitles):
+        raise Http404
+    return "\n".join(lines) + "\n"
+
+
+def playlist(duration, height):
+    lines = ["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{SECONDS}",
+             "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MEDIA-SEQUENCE:0"]
+    for n in range(math.ceil(duration / SECONDS)):
+        length = min(SECONDS, duration - n * SECONDS)
+        lines.extend([f"#EXTINF:{length:.6f},", f"{height}-{n}.ts"])
+    return "\n".join([*lines, "#EXT-X-ENDLIST", ""])
+
+
+@lru_cache(maxsize=1)
+def gpu():
+    if not os.access(DEVICE, os.R_OK | os.W_OK):
+        return False
+    try:
+        subprocess.run([
+            "ffmpeg", "-nostdin", "-v", "error", "-vaapi_device", DEVICE,
+            "-f", "lavfi", "-i", "color=size=320x180", "-frames:v", "1",
+            "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-f", "null", "-",
+        ], check=True, timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
+def encode(source, info, audio, height, start, hardware):
+    info_hash, index, _ = source
+    args = ["ffmpeg", "-nostdin", "-v", "error"]
+    if hardware:
+        args += ["-init_hw_device", f"vaapi=afime:{DEVICE}", "-filter_hw_device", "afime"]
+
+    def read(file):
+        return [*INPUT, "-ss", str(start), "-threads", "2", "-i", url(info_hash, file)]
+
+    decode = hardware and info.get("decode")
+    if decode:
+        args += ["-hwaccel", "vaapi", "-hwaccel_device", "afime", "-hwaccel_output_format", "vaapi"]
+    args += read(index)
+    if audio.startswith("mka-"):
+        args += read(audio[4:])
+        audio_map = ["-map", "1:a:0"]
+    elif info["audio"]:
+        track = int(audio)
+        if track >= len(info["audio"]):
+            raise Http404
+        audio_map = ["-map", f"0:a:{track}"]
+    else:
+        audio_map = []
+    args += ["-map", f"0:{info['video']}", *audio_map, "-t", str(SECONDS), "-sn", "-dn"]
+    if hardware:
+        width = output_width(info, height)
+        upload = "" if decode else "format=nv12,hwupload,"
+        args += ["-vf", f"{upload}scale_vaapi=w={width}:h={height}:format=nv12", "-c:v", "h264_vaapi"]
+    else:
+        args += ["-vf", f"scale={output_width(info, height)}:{height},format=yuv420p", "-c:v", "libx264",
+                 "-preset", "veryfast", "-threads", "3"]
+    rate = RATES[height]
+    args += ["-b:v", f"{rate}k", "-maxrate", f"{rate}k", "-bufsize", f"{rate*2}k",
+             "-bf", "0", "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k",
+             "-output_ts_offset", str(start), "-muxdelay", "0", "-f", "mpegts", "pipe:1"]
+    data = subprocess.check_output(args, timeout=24, stderr=subprocess.DEVNULL)
+    if not data:
+        raise ValueError
+    return data
+
+
+def segment(source, info, audio, height, start, viewer):
+    if not slots.acquire(timeout=3):
+        return HttpResponse(status=503, headers={"Retry-After": "3"})
+    try:
+        hardware = gpu() and not cache.get("vaapi-cooldown")
+        begin = monotonic()
+        viewer = sha256(viewer.encode()).digest()
+        with lock:
+            for key in list(sessions):
+                if begin - sessions[key]["at"] > 60:
+                    del sessions[key]
+            previous = sessions.get(viewer, {})
+            sessions[viewer] = dict(previous, at=begin, height=height, input=info["bitrate"], gpu=hardware)
+        try:
+            data = encode(source, info, audio, height, start, hardware)
+        except (subprocess.CalledProcessError, ValueError):
+            if not hardware:
+                raise
+            cache.set("vaapi-cooldown", True, 60)
+            hardware = False
+            data = encode(source, info, audio, height, start, False)
+        elapsed = monotonic() - begin
+        duration = min(SECONDS, info["duration"] - start)
+        with lock:
+            sessions[viewer].update(at=monotonic(), gpu=hardware, speed=round(duration/max(.001, elapsed), 2),
+                                    output=round(len(data)*8/duration))
+        return FileResponse(io.BytesIO(data), content_type="video/mp2t")
+    finally:
+        slots.release()
+
+
+def metrics():
+    with lock:
+        live = [dict(v) for v in sessions.values() if monotonic() - v["at"] < 45]
+    busy = None
+    try:
+        busy = int(Path("/sys/class/drm/renderD128/device/gpu_busy_percent").read_text())
+    except (OSError, ValueError):
+        pass
+    return dict(vaapi=gpu() and not cache.get("vaapi-cooldown"), busy=busy, limit=LIMIT, sessions=live)
+
+
+@never_cache
+@require_safe
+def media(request, kind, token, audio, asset):
+    if kind == "mkv":
+        info_hash, index, _, external = mkv_player.load_token(request, token)
+    elif kind == "file":
+        external = []
+        if token.startswith("guest."):
+            room, _ = guest_media(request, token, "stream")
+            info_hash, index = room.info_hash, room.file_index
+        else:
+            if not request.user.is_authenticated and not request.session.get("torrent"):
+                raise Http404
+            info_hash, index, _, _ = player.load_stream_token(request, token)
+    else:
+        raise Http404
+    return serve(request, (info_hash, index, external), audio, asset, token, token if kind == "mkv" else None)
+
+
+def serve(request, source, audio, asset, viewer, mkv_token=None):
+    if not re.fullmatch(r"[0-9]{1,4}", audio) and not (
+        re.fullmatch(r"mka-[0-9]+", audio) and any(t["id"] == audio for t in source[2])
+    ):
+        raise Http404
+    match = re.fullmatch(r"(auto|[0-9]{3,4})/([0-9]{3,4})(?:\.m3u8|-([0-9]{1,5})\.ts)", asset)
+    root = re.fullmatch(r"(auto|[0-9]{3,4})/master\.m3u8", asset)
+    if not (match or root or asset == "info"):
+        raise Http404
+    try:
+        if not shutil.which("ffmpeg"):
+            raise FileNotFoundError
+        info = probe(*source[:2])
+        if asset == "info":
+            return JsonResponse({"levels": {h: RATES[h] for h in levels(info)}, "height": info["height"]})
+        if root:
+            if root[1] != "auto" and root[1] not in map(str, levels(info)):
+                raise Http404
+            text = master(info, root[1], subtitle_lines(request, mkv_token, audio, info))
+        else:
+            height = int(match[2])
+            if height not in levels(info) or match[1] not in ("auto", str(height)):
+                raise Http404
+            if match[3] is not None:
+                start = int(match[3]) * SECONDS
+                if start >= info["duration"]:
+                    raise Http404
+                response = segment(source, info, audio, height, start, viewer)
+                return protect_stream(request, response) if response.streaming else response
+            text = playlist(info["duration"], height)
+        return HttpResponse(text, content_type=mkv_player.PLAYLIST_TYPE)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return HttpResponse("Не удалось подготовить видео. Выберите оригинал.", status=503)

@@ -22,6 +22,15 @@
     panel.querySelector("[data-cpu]").textContent = data.cpu == null ? missing : number.format(data.cpu) + " %";
     panel.querySelector("[data-memory]").textContent = data.total ? bytes(data.used) + " из " + bytes(data.total) : missing;
     panel.querySelector("[data-download]").textContent = data.speed == null ? missing : bytes(data.speed) + "/с";
+    const stats = data.transcode;
+    panel.querySelector("[data-encoder]").textContent = stats
+      ? (stats.vaapi ? "VAAPI" : "CPU") + (stats.busy == null ? "" : " · GPU " + stats.busy + "%")
+        + " · лимит " + stats.limit : missing;
+    panel.querySelector("[data-streams]").textContent = stats?.sessions.map(s =>
+      (s.gpu ? "GPU" : "CPU") + " · " + s.height + "p · " +
+      (s.input ? number.format(s.input / 1e6) : "?") + " → " +
+      (s.output ? number.format(s.output / 1e6) + " Мбит/с · " + s.speed + "×" : "подготовка")
+    ).join(" / ") || (stats ? "Нет" : missing);
     panel.querySelector("[data-peers]").textContent = data.peers ?? missing;
   }
   refresh();

@@ -8,6 +8,8 @@
   const { signal } = player;
   const feedback = player.playbackFeedback(video, status, retry);
 
+  const original = video.src;
+  let hls;
   let timer;
   let recovery;
   let retried = false;
@@ -32,8 +34,21 @@
     retried = true;
     if (previous) previous.hidden = true;
     video.dataset.reloading = "true";
-    feedback("reconnecting", "Восстанавливаем видео с выбранной позиции…");
-    video.load();
+    feedback("reconnecting", video.dataset.transcode ? "Готовим видео в выбранном качестве…" : "Восстанавливаем видео с выбранной позиции…");
+    hls?.destroy();
+    hls = undefined;
+    const url = video.dataset.transcode;
+    if (url && window.Hls?.isSupported()) {
+      const current = hls = new Hls({startPosition: position, maxMaxBufferLength: 30, backBufferLength: 60});
+      current.on(Hls.Events.ERROR, (_, error) => {
+        if (current === hls && error.fatal) onFailure(false, "Не удалось изменить качество. Выберите оригинал.");
+      });
+      current.loadSource(url);
+      current.attachMedia(video);
+    } else {
+      video.src = url || original;
+      video.load();
+    }
     waitForVideo("Восстанавливаем видео с выбранной позиции…", "TorrServer не отдал видео с выбранной позиции.");
   }
 
@@ -75,6 +90,8 @@
       feedback("ready");
     }
   });
+  video.addEventListener("afime-quality", () => reloadVideo());
+  signal.addEventListener("abort", () => hls?.destroy(), {once: true});
   video.addEventListener("play", () => { wantsPlay = true; });
   video.addEventListener("pause", () => {
     if (!recovery && !video.error) {

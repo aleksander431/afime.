@@ -101,7 +101,8 @@ class WatchRoomTests(TestCase):
         self.assertEqual(self.client.post(endpoint, {"revoke": invite.pk}).status_code, 200)
         for path in (link, view, view + "?state=1"):
             self.assertEqual(guest.get(path).status_code, 410)
-        for path in (direct, tracks):
+        quality = reverse("quality", args=["mkv", current.context["mkv"], "0", "auto/720-0.ts"])
+        for path in (direct, tracks, quality):
             self.assertEqual(guest.get(path).status_code, 404)
 
     def test_guest_expiry_stops_existing_sessions(self):

@@ -25,8 +25,9 @@
 
     <form id="catalog-filters" class="catalog-filters catalog-filter-sidebar" method="get" action="{% url 'catalog' %}">
       {{ form.status }}
-      <details open{% if not filters_in_use %} data-collapse-on-mobile{% endif %}>
+      <details{% if filters_in_use %} open{% endif %}>
         <summary>Фильтры<span data-filter-count></span></summary>
+        {% if filters_in_use %}{% include "catalog/initial_filters.html" %}{% endif %}
         <div class="filter-body">
         <div class="catalog-fields">
           {% if form.genre.value %}<div>{{ form.genre.label_tag }}{{ form.genre }}</div>{% endif %}

@@ -19,8 +19,9 @@
     <section class="library-results" aria-label="Тайтлы в списке" data-list-actions>
       <form class="catalog-filters" action="{% url 'my-list' %}" method="get">
         {{ form.tab }}
-        <details class="library-filters" open{% if not form.errors %} data-collapse-library{% endif %}>
+        <details class="library-filters" open>
           <summary>Фильтры{% if filters_active %} <span>· применены</span>{% endif %}</summary>
+          {% if not form.errors %}{% include "catalog/initial_filters.html" %}{% endif %}
           <div class="library-search">
             <div>{{ form.q.label_tag }}{{ form.q }}</div>
             <div>{{ form.order.label_tag }}{{ form.order }}</div>

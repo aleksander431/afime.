@@ -86,6 +86,7 @@
             <button type="button">Серии</button>
             <button type="button">Раздачи</button>
           </div>
+          {% include "player/episodes.html" %}
         {% endif %}
         {% if files and not token %}
           <section class="watch-sources">

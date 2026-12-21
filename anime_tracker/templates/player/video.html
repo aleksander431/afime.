@@ -68,7 +68,7 @@
   <script defer data-player-module src="{% static 'video-controls.js' %}"></script>
 </div>
 <script defer data-player-module src="{% static 'player-keys.js' %}"></script>
-{% if episode_strip %}{% include "player/episodes.html" %}{% endif %}
+{% if episode_strip and not viewing %}{% include "player/episodes.html" %}{% endif %}
 <div class="watch-file-row">
   <details class="file-info"><summary>Файл</summary><p class="watch-file">{{ title }}</p></details>
   {% if room_player %}

@@ -3,7 +3,6 @@
   if (!form) return;
   const filters = form.querySelector("details");
   const narrow = matchMedia("(max-width: 49rem)");
-  if (narrow.matches || filters.hasAttribute("data-collapse-on-mobile")) filters.open = false;
   window.afimeSheet(filters.querySelector(".filter-body"), "Фильтры", narrow.media);
   const field = form.elements.namedItem("q");
   if (field) field.placeholder = "Поиск с фильтрами";

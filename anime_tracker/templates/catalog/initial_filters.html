@@ -1,0 +1,4 @@
+{# Run before parsing the panel contents. Without JS native details stay accessible. #}
+<script>
+  if (matchMedia("(max-width: 49rem)").matches) document.currentScript.parentElement.open = false;
+</script>

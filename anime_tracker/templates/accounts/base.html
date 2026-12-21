@@ -8,7 +8,7 @@
   <link rel="manifest" href="{% static 'afime.webmanifest' %}">
   <link rel="apple-touch-icon" href="{% static 'afime-180.png' %}">
   <script src="{% static 'sheets.js' %}" defer></script>
-  <script src="{% static 'appearance.js' %}"></script>
+  <script src="{% static 'appearance.js' %}"{% if user.is_authenticated %} data-tv-session{% if tv %} data-tv-start{% endif %}{% endif %}></script>
   <script src="{% static 'device.js' %}" defer></script>
   <link rel="icon" href="{% static 'afime-mark.svg' %}" type="image/svg+xml" sizes="any">
   <link rel="stylesheet" href="{% static 'site.css' %}">

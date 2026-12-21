@@ -139,10 +139,10 @@ body:has(.mobile-sheet[open]) { overflow:hidden; }
 body:has(.watch-layout.cinema) { background:#060a0c; }
 body:has(.watch-layout.cinema) .site-header:not(:hover,:focus-within) { background:#0d1416; }
 @media(max-width:48rem) {
-  .watch-layout-playing:has(.watch-switch:not([hidden])) .watch-screen { display:contents; }
-  .watch-layout-playing:has(.watch-switch:not([hidden])) .controlled-theater { order:-2; }
+  .watch-layout-playing:has(.watch-switch) .watch-screen { display:contents; }
+  .watch-layout-playing:has(.watch-switch) .controlled-theater { order:-2; }
   .watch-layout-playing .watch-sidebar:has(.watch-switch) { order:-1; background:transparent; border:none; padding:0; }
-  .watch-layout-playing:has(.watch-switch:not([hidden])) .watch-file-row { margin:0; }
+  .watch-layout-playing:has(.watch-switch) .watch-file-row { margin:0; }
 }
 
 @media (max-width:42rem) {
@@ -200,12 +200,16 @@ button, select, input { font-family:inherit; }
 @container(max-width:650px) { .stream-badge { display:none; } }
 @media(max-width:42rem) {
   .video-controls #video-toggle {
-    position:absolute; left:50%; bottom:28.125cqw; transform:translate(-50%,50%);
+    position:absolute; left:50%; bottom:max(28.125cqw, 114px); transform:translate(-50%,50%);
     border:1px solid #ffffff4d; border-radius:50%; background:#071114aa; width:56px; height:56px;
   }
   .controlled-theater [data-opening]:not([hidden]) {
     inset: max(.5rem,env(safe-area-inset-top)) max(.5rem,env(safe-area-inset-right)) auto auto;
     min-height:44px; padding:.4rem .7rem; font-size:.85rem;
+  }
+  @container (max-width:360px) {
+    .video-controls #video-toggle { width:44px; height:44px; bottom:106px; }
+    .controlled-theater [data-opening]:not([hidden]) { top:max(.25rem,env(safe-area-inset-top)); }
   }
   .video-controls #video-toggle svg { width:28px; height:28px; }
   .controlled-theater:fullscreen #video-toggle { bottom:50dvh; }
@@ -316,7 +320,7 @@ html[data-tv] { font-size:clamp(18px,1.4vw,32px); }
   background:#0a151bed; color:white; border:1px solid #ffffff80;
   border-radius:.6rem; padding:.6rem .85rem; font-weight:650;
 }
-.controlled-theater:has(details[open]) [data-opening] { display:none; }
+.controlled-theater:has(details[open], .player-feedback p:not([hidden]):not(:empty), .player-feedback button:not([hidden])) [data-opening] { display:none; }
 .next-summary { display:flex; align-items:center; gap:.8rem; text-align:left; flex:1 0 100%; min-width:0; }
 .next-summary img { width:3rem; height:4rem; object-fit:cover; border-radius:.4rem; }
 .next-summary div { min-width:0; max-width:18rem; }
@@ -357,3 +361,16 @@ afime-strip > :first-child:has(:focus-visible) { scroll-snap-type:none; }
 }
 .video-settings .gesture-hint { padding:0 .65rem .65rem; }
 .video-settings [data-lock][hidden] + .gesture-hint { display:none; }
+
+/* Reserve the switcher's space while the player modules load. */
+@media (scripting: enabled) {
+  .watch-switch[hidden]:has(~ :is(#watch-releases,.more-releases)) { display:flex !important; visibility:hidden; }
+  .watch-sidebar:has(.watch-switch[hidden]) .watch-episodes h2 { display:none; }
+  .watch-switch[hidden] ~ .more-releases { display:none; }
+}
+@media (scripting: enabled) and (max-width:48rem) {
+  .watch-switch[hidden] ~ #watch-releases { display:none; }
+}
+@media (scripting: enabled) and (min-width:48.01rem) {
+  .watch-sidebar:has(#watch-releases) .watch-switch[hidden] ~ .watch-episodes { display:none; }
+}

@@ -67,7 +67,6 @@
   const episodes = layoutRoot?.querySelector(".watch-episodes");
   const releases = layoutRoot?.querySelector("#watch-releases, .more-releases");
   if (switcher && episodes && releases) {
-    switcher.after(episodes);
     switcher.hidden = false;
     const [seriesButton, sourcesButton] = switcher.querySelectorAll("button");
     function showSources(active) {

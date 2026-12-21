@@ -598,7 +598,7 @@ afime-strip[compact] .strip-forward { right: 0; }
 .controlled-theater .player-message { width: max-content; pointer-events: none; inset-block-start: .45rem; translate: -50% 0; color: #fff; z-index: 1; }
 #video-time { margin-inline: 10px auto; white-space: nowrap; font-size: .85rem; font-variant-numeric: tabular-nums; }
 #video-volume, #video-seek {
-  height: 1.4rem;
+  height: max(24px, 1.4rem);
   margin: 0;
   padding: 0;
   border: 0;
@@ -636,7 +636,7 @@ afime-strip[compact] .strip-forward { right: 0; }
   .video-settings button[data-menu-skip] { display: block; }
 }
 #video-volume { flex: 0 1 clamp(3rem, 12vw, 5.5rem); min-width: 1.9rem; width: auto; }
-#video-seek { width: 100%; order: -1; }
+#video-seek { width: 100%; order: -1; height: max(32px, 2rem); }
 .video-controls input[type=range]::-webkit-slider-thumb {
   appearance: none;
   width: 12px;

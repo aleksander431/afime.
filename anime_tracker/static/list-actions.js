@@ -28,10 +28,8 @@
   let feedbackTimer;
 
   const compact = window.matchMedia("(max-width: 49rem)");
-  const filters = root.querySelector("[data-collapse-library]");
   const tabs = document.querySelector(".library-sidebar");
   if (compact.matches) {
-    if (filters) filters.open = false;
     const selected = tabs?.querySelector("[aria-current]");
     if (selected) tabs.scrollLeft += Math.max(0, selected.getBoundingClientRect().right - tabs.getBoundingClientRect().right + 8);
   }

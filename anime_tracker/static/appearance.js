@@ -1,5 +1,11 @@
 (() => {
   const root = document.documentElement;
+  const script = document.currentScript;
+  if (script.hasAttribute("data-tv-session")) {
+    let tv = script.hasAttribute("data-tv-start");
+    try { tv ||= sessionStorage.getItem("afime-tv") === "1"; } catch {}
+    root.toggleAttribute("data-tv", tv);
+  }
   for (const name of ["accent", "black", "dense"]) {
     try { root.dataset[name] = localStorage.getItem("afime." + name) || ""; } catch {}
   }

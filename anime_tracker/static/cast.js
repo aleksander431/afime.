@@ -145,6 +145,7 @@
     video.pause();
     theater.setAttribute("data-casting", "");
     status.querySelector("span").textContent = "Трансляция · " + session.getCastDevice().friendlyName;
+    if (link.height) status.querySelector("span").textContent += " · H.264 " + link.height + "p";
     status.hidden = false;
     button.setAttribute("data-active", "");
     button.title = "Остановить трансляцию";
@@ -180,10 +181,54 @@
     } finally { restoring = false; }
   }
 
+  // loadMedia can complete before the sender receives MEDIA_SESSION.
+  async function loadReceiver(link, fmp4) {
+    const sdk = chrome.cast.media;
+    const url = new URL(link.path, location.origin).href;
+    const info = new sdk.MediaInfo(url, link.type);
+    info.metadata = new sdk.GenericMediaMetadata();
+    info.metadata.title = document.querySelector(".watch-file")?.textContent.trim() || "afime";
+    if (link.path.endsWith(".m3u8")) {
+      const audioFormat = fmp4 ? sdk.HlsSegmentFormat?.FMP4 : sdk.HlsSegmentFormat?.TS;
+      const videoFormat = fmp4 ? sdk.HlsVideoSegmentFormat?.FMP4 : sdk.HlsVideoSegmentFormat?.MPEG2_TS;
+      if (audioFormat) info.hlsSegmentFormat = audioFormat;
+      if (videoFormat) info.hlsVideoSegmentFormat = videoFormat;
+    }
+    const request = new sdk.LoadRequest(info);
+    request.currentTime = lastPosition = video.currentTime;
+    request.autoplay = !room || !video.paused || finished;
+    const target = session;
+    const event = cast.framework.SessionEventType?.MEDIA_SESSION;
+    let received;
+    const remember = e => {
+      if (e.mediaSession?.media?.contentId === url) received = e.mediaSession;
+    };
+    if (event) target.addEventListener(event, remember);
+    try {
+      const code = await target.loadMedia(request);
+      if (code) throw code;
+      for (let i = 0; i < 30; i++) {
+        if (signal.aborted || player.castContext.getCurrentSession() !== target) throw new Error("disconnected");
+        const active = received || target.getMediaSession();
+        if (active?.media?.contentId === url) {
+          if (active.idleReason === "ERROR") throw new Error("load_failed");
+          if (active.playerState !== "IDLE") return active;
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw new Error("no_media_session");
+    } finally {
+      if (event) target.removeEventListener(event, remember);
+    }
+  }
+
+  const cancelled = error => error === "cancel" || error?.code === "cancel";
+
   async function start(existing, restartAt = 0) {
     if (button.disabled || signal.aborted) return;
     button.disabled = true;
     let pending;
+    let failure = "Не удалось подключиться к приёмнику Google Cast.";
     try {
       if (finished) {
         detach();
@@ -192,36 +237,56 @@
       const context = player.castContext;
       if (!existing) await context.requestSession();
       session = existing || context.getCurrentSession();
-      if (!session || signal.aborted) return;
+      if (signal.aborted) return;
+      if (!session) throw new Error();
       clearTimeout(messageTimer);
       player.message("Подключаем телевизор…");
       const body = new FormData(form);
       body.set("quality", video.dataset.quality || "");
       body.set("audio", document.getElementById("mkv-audio")?.value || "0");
+      failure = "Не удалось получить ссылку на видео от afime.";
       const response = await fetch(form.action, {method: "POST", body, signal});
-      if (!response.ok) throw new Error();
-      pending = await response.json();
-      const info = new chrome.cast.media.MediaInfo(new URL(pending.path, location.origin).href, pending.type);
-      info.metadata = new chrome.cast.media.GenericMediaMetadata();
-      info.metadata.title = document.querySelector(".watch-file")?.textContent.trim() || "afime";
-      if (body.has("mkv") && !body.get("quality")) {
-        info.hlsSegmentFormat = chrome.cast.media.HlsSegmentFormat.FMP4;
-        info.hlsVideoSegmentFormat = chrome.cast.media.HlsVideoSegmentFormat.FMP4;
+      if (response.redirected || response.status === 403 || response.status === 404) {
+        failure = "Проверьте вход в afime и заново откройте видео.";
+        throw new Error();
       }
-      const request = new chrome.cast.media.LoadRequest(info);
-      request.currentTime = lastPosition = video.currentTime;
-      request.autoplay = !room || !video.paused || finished;
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      pending = await response.json();
       if (signal.aborted) return;
-      await session.loadMedia(request);
+      failure = "Телевизор не загрузил видео. Проверьте доступ к домену afime с телевизора.";
+      const originalMkv = body.has("mkv") && !body.get("quality");
+      try {
+        media = await loadReceiver(pending, originalMkv);
+      } catch (error) {
+        if (!originalMkv || cancelled(error) || signal.aborted || context.getCurrentSession() !== session) throw error;
+        // Reuse this file's temporary Cast grant, never the browser's signed URL.
+        player.message("Телевизор не загрузил оригинал. Пробуем H.264…");
+        failure = "afime не смог подготовить совместимый поток H.264.";
+        const probe = await fetch(theater.querySelector("[data-quality-url]").dataset.qualityUrl, {signal});
+        if (!probe.ok) throw new Error("HTTP " + probe.status);
+        const {levels} = await probe.json();
+        const height = Math.max(...Object.keys(levels).map(Number).filter(h => h <= 1080));
+        if (!Number.isFinite(height)) throw new Error();
+        if (signal.aborted) return;
+        if (context.getCurrentSession() !== session) throw new Error("disconnected");
+        pending.path = pending.path.replace(/master\.m3u8$/, "quality/" + height + "/master.m3u8");
+        failure = "Телевизор не загрузил и H.264. Проверьте доступ к домену afime с телевизора.";
+        media = await loadReceiver(pending, false);
+        pending.height = height;
+      }
       if (signal.aborted) return;
-      media = session.getMediaSession();
-      if (!media) throw new Error();
       attach(pending);
       pending = null;
     } catch (error) {
-      if (!signal.aborted && error !== "cancel" && error?.code !== "cancel") {
+      if (signal.aborted) return;
+      if (cancelled(error)) {
+        player.message("");
+      } else {
         player.castSession = null;
-        errorMessage("Не удалось начать трансляцию. Проверьте подключение телевизора и формат видео.");
+        const code = typeof error === "string" ? error : error?.code || error?.message;
+        if (code === "disconnected") failure = "Соединение с телевизором прервано.";
+        const safe = /^(?:[a-z_]{3,35}|HTTP \d{3})$/.test(code || "");
+        errorMessage(failure + (safe ? " (" + code + ")" : ""));
       }
     } finally {
       revoke(pending);

@@ -2,12 +2,21 @@
 <section class="home-feature-carousel" aria-label="Популярные онгоинги" data-home-feature>
   {% for anime in featured %}
     <div class="home-feature home-feature-slide" data-feature-slide{% if not forloop.first %} inert{% endif %}>
-      {% if anime.poster_url %}<img class="cover-backdrop" src="{{ anime.poster_url }}" alt=""{% if not forloop.first %} loading="lazy"{% endif %} referrerpolicy="no-referrer">{% endif %}
+      {% if anime.banner_url %}<img class="feature-scene" src="{{ anime.banner_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% elif anime.poster_url %}<img class="cover-backdrop" src="{{ anime.poster_url }}" alt=""{% if not forloop.first %} loading="lazy"{% endif %} referrerpolicy="no-referrer">{% endif %}
       <div class="home-feature-copy">
         <p class="feature-status">{{ anime.status_label }} · {{ anime.kind_label }}</p>
         <h1{% if forloop.first %} id="home-title"{% endif %} tabindex="-1">{{ anime.title }}</h1>
         <p>{% include "catalog/episodes.html" with anime=anime only %}</p>
-        <a href="{% url 'anime-detail' anime.pk %}" class="icon-action icon-primary" aria-label="Открыть карточку" title="Открыть карточку">{% include "icon.html" with icon="info" only %}</a>
+        {% if anime.description %}<p class="feature-description">{{ anime.description|striptags|truncatechars:170 }}</p>{% endif %}
+        <div class="feature-actions">
+          {% if anime.resume or anime.next_episode %}
+            <form method="post" action="{% if anime.resume %}{% url 'player-resume' anime.resume.pk %}?ctx=new{% else %}{% url 'anime-watch' anime.pk %}?episode={{ anime.next_episode }}{% endif %}">
+              {% csrf_token %}
+              <button class="icon-action icon-primary" type="submit" aria-label="{% if anime.resume %}Продолжить · серия {{ anime.resume.number }}{% else %}Смотреть · серия {{ anime.next_episode }}{% endif %}">{% include "icon.html" with icon="play" only %}</button>
+            </form>
+          {% endif %}
+          <a href="{% url 'anime-detail' anime.pk %}" class="icon-action" aria-label="Открыть карточку" title="Открыть карточку">{% include "icon.html" with icon="info" only %}</a>
+        </div>
       </div>
       {% include "catalog/poster.html" with anime=anime only %}
     </div>

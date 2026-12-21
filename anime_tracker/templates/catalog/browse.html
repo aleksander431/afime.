@@ -16,10 +16,6 @@
         <div>{{ form.order.label_tag }}{{ form.order }}</div>
         <button type="submit" form="catalog-filters" class="icon-action icon-primary" aria-label="Найти" title="Найти">{% include "icon.html" with icon="search" only %}</button>
       </div>
-      <div class="filter-presets" data-presets="{{ user.pk }}" hidden>
-        <button type="button" class="notice-link" data-save-filter>Сохранить фильтры</button>
-        <div data-saved-filters></div>
-      </div>
       <nav class="catalog-tabs" aria-label="Статус аниме">
         {% for label, url, selected in tabs %}
           <a href="{{ url }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
@@ -30,7 +26,8 @@
     <form id="catalog-filters" class="catalog-filters catalog-filter-sidebar" method="get" action="{% url 'catalog' %}">
       {{ form.status }}
       <details open{% if not filters_in_use %} data-collapse-on-mobile{% endif %}>
-        <summary>Фильтры</summary>
+        <summary>Фильтры<span data-filter-count></span></summary>
+        <div class="filter-body">
         <div class="catalog-fields">
           {% if form.genre.value %}<div>{{ form.genre.label_tag }}{{ form.genre }}</div>{% endif %}
           <div>{{ form.kind.label_tag }}{{ form.kind }}</div>
@@ -46,9 +43,14 @@
         {% if status == 'anons' %}
           <label class="catalog-dated">{{ form.dated }} {{ form.dated.label }}</label>
         {% endif %}
+      <div class="filter-presets" data-presets="{{ user.pk }}" hidden>
+        <button type="button" class="notice-link" data-save-filter>Сохранить фильтры</button>
+        <div data-saved-filters></div>
+      </div>
         <div class="catalog-filter-actions">
           <a href="{% url 'catalog' %}">Сбросить</a>
           <button type="submit">Применить</button>
+        </div>
         </div>
       </details>
     </form>

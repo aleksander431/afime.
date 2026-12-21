@@ -1,7 +1,20 @@
-const inactiveFilters = document.querySelector("[data-collapse-on-mobile]");
-if (inactiveFilters && window.matchMedia("(max-width: 49rem)").matches) {
-  inactiveFilters.open = false;
-}
+(() => {
+  const form = document.getElementById("catalog-filters");
+  if (!form) return;
+  const filters = form.querySelector("details");
+  const narrow = matchMedia("(max-width: 49rem)");
+  if (narrow.matches || filters.hasAttribute("data-collapse-on-mobile")) filters.open = false;
+  window.afimeSheet(filters.querySelector(".filter-body"), "Фильтры", narrow.media);
+  const field = form.elements.namedItem("q");
+  if (field) field.placeholder = "Поиск с фильтрами";
+  function count() {
+    const data = new FormData(form);
+    const total = [...data].filter(([key, value]) => value && !["q","status","order","page"].includes(key)).length;
+    form.querySelector("[data-filter-count]").textContent = total ? " · " + total : "";
+  }
+  count();
+  form.addEventListener("change", count);
+})();
 
 (() => {
   const panel = document.querySelector("[data-presets]");

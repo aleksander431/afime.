@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 
+from . import episodes
 from .calendar_titles import calendar_animes
 from .models import Anime, ProgressState
 from .notifications import unread_for
@@ -52,6 +53,17 @@ def home(request):
         featured = featured[first:] + featured[:first]
         airing.remove(featured[0])
     recent = resume_cards(user)
+    resumes = {row.state.anime_id: row for row in recent_resumable(user).filter(
+        state__anime__in=featured,
+    ).select_related("state")}
+    watched = {anime.pk: set() for anime in featured}
+    for anime_id, number in ProgressState.objects.filter(
+        user=user, anime__in=featured, episodes__watched=True,
+    ).values_list("anime_id", "episodes__number"):
+        watched[anime_id].add(number)
+    for anime in featured:
+        anime.resume = resumes.get(anime.pk)
+        anime.next_episode = episodes.first_unwatched(watched[anime.pk], episodes.confirmed_episodes(anime))
     undo = request.session.get("resume_undo")
     # Keep the last undo visible across navigation for five minutes.
     if undo and time_ns() - undo[0] > 300_000_000_000:

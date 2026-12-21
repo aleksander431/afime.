@@ -57,7 +57,7 @@
 <script defer data-player-module src="{% static 'player-keys.js' %}"></script>
 {% if episode_strip %}{% include "player/episodes.html" %}{% endif %}
 <div class="watch-file-row">
-  <p class="watch-file">{{ title }}</p>
+  <details class="file-info"><summary>Файл</summary><p class="watch-file">{{ title }}</p></details>
   {% if room_player %}
     <button class="room-file-choice" id="room-catch-up" type="button" disabled>Догнать комнату</button>
   {% elif user.is_authenticated %}

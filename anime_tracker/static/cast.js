@@ -138,7 +138,7 @@
   function attach(link) {
     grant = link;
     player.castSession = session;
-    if (document.pictureInPictureElement === video) document.exitPictureInPicture().catch(() => {});
+    video.afimeClosePip?.().catch(() => {});
     finished = false;
     revision = undefined;
     video.afimeCast = remote;

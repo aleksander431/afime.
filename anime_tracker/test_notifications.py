@@ -89,6 +89,14 @@ class NotificationTests(TestCase):
         notice = Notification.objects.get()
         self.assertEqual((notice.first_episode, notice.last_episode), (9, 9))
 
+    def test_preview_is_private_and_does_not_mark_as_read(self):
+        notice = Notification.objects.create(user=self.owner, anime=self.anime, first_episode=3, last_episode=3)
+        Notification.objects.create(user=self.other, anime=self.anime, first_episode=4, last_episode=4)
+        response = self.client.get(reverse("notifications"), HTTP_X_AFIME_FRAGMENT="notice-preview")
+        self.assertEqual(list(response.context["notices"]), [notice])
+        notice.refresh_from_db()
+        self.assertIsNone(notice.read_at)
+
     def test_profile_saves_both_notification_switches_with_one_submit(self):
         NotificationPreference.objects.create(user=self.other)
         url = reverse("notification-preference")

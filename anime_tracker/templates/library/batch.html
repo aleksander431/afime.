@@ -1,6 +1,6 @@
 <ul class="anime-grid" data-catalog-items data-list-start="{{ list_start }}">
   {% for anime in items %}
-    <li class="library-card" data-anime-id="{{ anime.pk }}" id="library-card-{{ anime.pk }}">
+    <li class="library-card" data-status="{{ anime.my_status|default:'' }}" data-anime-id="{{ anime.pk }}" id="library-card-{{ anime.pk }}">
       <a class="library-card-main" href="{% url 'anime-detail' anime.pk %}">
         {% include "catalog/card-cover.html" with anime=anime only %}
         <div class="anime-card-text">
@@ -9,6 +9,18 @@
         </div>
       </a>
       <div class="library-card-footer">
+        {% if anime.episodes %}<progress max="{{ anime.episodes }}" value="{{ anime.watched_count|default:0 }}" aria-label="Просмотрено серий"></progress>{% endif %}
+        <form class="quick-status" action="{% url 'anime-personal' anime.pk %}" method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="status">
+          <input type="hidden" name="back" value="library">
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <select name="status" aria-label="Статус · {{ anime.title }}" required>
+            {% if not anime.my_status %}<option value="">В список</option>{% endif %}
+            {% for value,label in status_choices %}<option value="{{ value }}"{% if anime.my_status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <button type="submit" aria-label="Сохранить статус" title="Сохранить статус">{% include "icon.html" with icon="check" only %}</button>
+        </form>
         <p>Моя оценка {% if anime.my_rating %}{{ anime.my_rating }} из 10{% else %}—{% endif %}</p>
         {% if anime.watched_count %}<p>Просмотрено: {{ anime.watched_count }}</p>{% endif %}
         {% if anime.next_episode %}<p><a href="{% url 'anime-watch' anime.pk %}?episode={{ anime.next_episode }}">Следующая серия: {{ anime.next_episode }}</a></p>{% endif %}

@@ -28,6 +28,9 @@ def navigation(request):
 @require_safe
 def inbox(request):
     notices = Notification.objects.filter(user=request.user).select_related("anime")
+    if request.headers.get("X-Afime-Fragment") == "notice-preview":
+        with timezone.override(display_timezone(request)[0]):
+            return render(request, "notifications/preview.html", {"notices": notices[:5]})
     page = Paginator(notices, 24).get_page(request.GET.get("page"))
     zone, auto_timezone = display_timezone(request)
     with timezone.override(zone):

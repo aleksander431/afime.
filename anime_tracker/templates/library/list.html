@@ -2,12 +2,16 @@
 {% load static %}
 {% block title %}Мой список · Anime Tracker{% endblock %}
 {% block content %}
-  <h1>Мой список</h1>
+  <div class="library-heading"><h1>Мой список</h1>
+    <button type="button" class="icon-action" data-view-mode aria-pressed="false" title="Компактный список" aria-label="Компактный список">
+      {% include "icon.html" with icon="rows" only %}{% include "icon.html" with icon="grid" only %}
+    </button>
+  </div>
   <div class="library-layout">
     <afime-strip compact>
       <nav class="catalog-tabs library-sidebar" aria-label="Разделы списка">
-        {% for label, url, selected in tabs %}
-          <a href="{{ url }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% for label, url, selected, count in tabs %}
+          <a href="{{ url }}"{% if selected %} aria-current="page"{% endif %}>{{ label }} <small data-count>{{ count }}</small></a>
         {% endfor %}
       </nav>
     </afime-strip>

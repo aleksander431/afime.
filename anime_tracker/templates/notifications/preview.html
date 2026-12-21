@@ -1,0 +1,9 @@
+{% for notice in notices %}
+  <form method="post" action="{% url 'notification-open' notice.pk %}">
+    {% csrf_token %}
+    <button class="notice-preview-item{% if not notice.read_at %} unread{% endif %}">
+      {% include "catalog/thumb.html" with anime=notice.anime only %}
+      <span><strong>{{ notice.anime.title }}</strong>{{ notice.message }}<small>{{ notice.created_at|date:"d.m · H:i" }}</small></span>
+    </button>
+  </form>
+{% empty %}<p>Уведомлений пока нет</p>{% endfor %}

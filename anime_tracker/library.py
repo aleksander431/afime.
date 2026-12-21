@@ -4,7 +4,7 @@ from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import F, OuterRef, Subquery
+from django.db.models import Count, F, Max, OuterRef, Subquery
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -35,6 +35,7 @@ class ListFilters(forms.Form):
         label="Сортировка",
         choices=[
             ("title", "По названию"),
+            ("recent", "Недавно смотрел"),
             ("rating_desc", "Сначала высокие оценки"),
             ("rating_asc", "Сначала низкие оценки"),
         ],
@@ -133,13 +134,22 @@ def list_animes(owner, tab, query, order):
         my_rating=Subquery(ratings.values("value")),
     )
 
+    if order == "recent":
+        from .models import EpisodeProgress
+
+        last = EpisodeProgress.objects.filter(
+            state__user=owner, state__anime_id=OuterRef("pk"),
+        ).values("state_id").annotate(at=Max("last_played_at")).values("at")
+        animes = animes.annotate(last_play=Subquery(last))
     query = query.casefold()
     matches = [
         anime for anime in animes
         if not query or any(query in title.casefold() for title in (anime.title, *anime.other_titles))
     ]
     matches.sort(key=lambda anime: (anime.title.casefold(), anime.pk))
-    if order == "rating_asc":
+    if order == "recent":
+        matches.sort(key=lambda anime: (anime.last_play is not None, anime.last_play), reverse=True)
+    elif order == "rating_asc":
         matches.sort(key=lambda anime: (anime.my_rating is None, anime.my_rating or 0))
     elif order == "rating_desc":
         matches.sort(key=lambda anime: (anime.my_rating is None, -(anime.my_rating or 0)))
@@ -182,6 +192,7 @@ def my_list(request):
         "tab": tab,
         "page": page,
         "items": items,
+        "status_choices": ViewingStatus.choices,
         "list_start": max(0, page.start_index() - 1),
         "next_page": link(page=page.number + 1) if has_next else None,
     }
@@ -190,11 +201,14 @@ def my_list(request):
         response.headers["X-Afime-Fragment"] = "library"
         return response
 
+    counts = dict(ListEntry.objects.filter(user=request.user).values_list("status").annotate(n=Count("pk")))
+    counts["all"] = sum(counts.values())
+    counts["bookmarks"] = Bookmark.objects.filter(user=request.user).count()
     return render(request, "library/list.html", {
         **context,
         "form": form,
         "filters_active": bool(query or new_only or order != "title"),
-        "tabs": [(label, link(tab=value), tab == value) for value, label in TABS],
+        "tabs": [(label, link(tab=value), tab == value, counts.get(value, 0)) for value, label in TABS],
     })
 
 
@@ -217,6 +231,8 @@ def change_personal(request, anime_id):
         if name == "bookmarked" and request.headers.get("X-Afime-Fragment") == "list-action":
             return HttpResponse(status=204)
         if not wants_fragment:
+            if name == "status" and request.POST.get("back") == "library":
+                return redirect(list_return(request.POST.get("next")) or reverse("my-list"))
             if name == "bookmarked" and request.POST.get("back") == "bookmarks":
                 return redirect(list_return(request.POST.get("next")) or reverse("my-list") + "?tab=bookmarks")
             return redirect(reverse("anime-detail", args=[anime.pk]) + "#my-anime")

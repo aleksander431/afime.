@@ -18,6 +18,12 @@
       <button type="submit">Выйти</button>
     </form>
   </header>
+  <section class="appearance">
+    <h2>Оформление на этом устройстве</h2>
+    <label>Акцент<select data-look="accent"><option value="mint">Мята</option><option value="sky">Небо</option><option value="lilac">Сирень</option><option value="peach">Персик</option></select></label>
+    <label><input type="checkbox" data-look="black"> Чёрный фон AMOLED</label>
+    <label><input type="checkbox" data-look="dense"> Компактные карточки</label>
+  </section>
 
   {% for message in messages %}
     <p class="account-feedback" role="status">{{ message }}</p>

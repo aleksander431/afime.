@@ -9,10 +9,10 @@
       </div>
       <script src="{% static 'resume-strip.js' %}" defer></script>
     {% endif %}
-    <a class="history-shortcut" href="{% url 'history' %}">История просмотра</a>
+    {% if not recent and not undo %}<a class="history-shortcut" href="{% url 'history' %}">{% include "icon.html" with icon="history" only %} История просмотра</a>{% endif %}
     <div class="home-lead">
       {% if featured %}
-        {% include "accounts/home_feature.html" with featured=featured only %}
+        {% include "accounts/home_feature.html" with featured=featured csrf_token=csrf_token only %}
       {% else %}
         <section class="home-feature home-feature-empty" aria-labelledby="home-title">
           <div class="home-feature-copy">

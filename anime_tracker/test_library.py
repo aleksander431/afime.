@@ -51,6 +51,21 @@ class LibraryTests(TestCase):
         self.assertEqual(self.listed(tab="watching", q="ЗАПИСКИ аптекаря"), [self.anime.pk])
         self.assertEqual(self.listed(tab="planned"), [])
 
+    def test_recent_sort_and_quick_status_are_personal(self):
+        from .models import EpisodeProgress, ProgressState
+
+        second = local_anime(999, "А")
+        for anime in (self.anime, second):
+            ListEntry.objects.create(user=self.owner, anime=anime, status="watching")
+        for user, anime in ((self.owner, self.anime), (self.other, second)):
+            state = ProgressState.objects.create(user=user, anime=anime)
+            EpisodeProgress.objects.create(state=state, number=1, last_played_at=timezone.now())
+        response = self.client.get(self.list, {"order": "recent"})
+        self.assertEqual(list(response.context["items"]), [self.anime, second])
+        result = self.change("status", status="planned", back="library", next=self.list+"?order=recent")
+        self.assertRedirects(result, self.list+"?order=recent", fetch_redirect_response=False)
+        self.assertFalse(ListEntry.objects.filter(user=self.other).exists())
+
     def test_rating_and_bookmark_work_without_a_status(self):
         response = self.client.get(self.card)
         self.assertContains(response, 'name="rating"', count=10)

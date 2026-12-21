@@ -2,6 +2,7 @@
   <h2 id="episode-heading">{% if anime.kind == "movie" %}Просмотр фильма{% else %}Мои серии{% endif %}</h2>
   <div data-inline-content>
     {% if episode_error %}<p role="alert" class="personal-feedback">{{ episode_error }}</p>{% endif %}
+    {% if episode_total %}<progress class="season-progress" max="{{ episode_total }}" value="{{ episode_marks.watched|length }}" aria-label="Прогресс сезона"></progress>{% endif %}
     <div class="episode-summary" aria-live="polite">
       <span>Просмотрено: {{ episode_marks.watched|length }}{% if episode_total %} из {{ episode_total }}{% endif %}</span>
       {% if offer_complete %}<a href="#my-anime">Отметить аниме как «Просмотрено»</a>{% endif %}

@@ -49,10 +49,11 @@
     const newSidebar = page.querySelector(".watch-sidebar");
     if (!keepRoom && newSidebar) scripts.push(...newSidebar.querySelectorAll("script[data-player-module]"));
 
-    theater.querySelector("video").dispatchEvent(new Event("afime-before-switch"));
+    const oldVideo = theater.querySelector("video");
+    await oldVideo.afimeClosePip?.(true);
+    oldVideo.dispatchEvent(new Event("afime-before-switch"));
     lifetime.abort();
     lifetime = new AbortController();
-    const oldVideo = theater.querySelector("video");
     oldVideo.removeAttribute("src");
     oldVideo.load();
     theater.removeAttribute("data-controls-hidden");

@@ -31,6 +31,28 @@
   }
   updateBuffer();
   const clock = controls.querySelector("#video-time");
+  const badge = controls.querySelector(".stream-badge");
+  const stats = controls.querySelector("[data-stream-stats]");
+  const jump = document.createElement("span");
+  jump.className = "seek-feedback";
+  theater.append(jump);
+  function streamInfo() {
+    const h = video.videoHeight;
+    badge.hidden = !h || !!video.afimeCast;
+    badge.textContent = (video.dataset.quality === "auto" ? "AUTO · " : "") + (h === 2160 ? "4K" : h + "p");
+    if (!controls.querySelector("details").open) return;
+    let ahead = 0;
+    for (let i=0; i<video.buffered.length; i++) {
+      if (video.buffered.start(i) <= video.currentTime && video.buffered.end(i) >= video.currentTime)
+        ahead = video.buffered.end(i) - video.currentTime;
+    }
+    stats.textContent = h ? video.videoWidth + " × " + h + " · Буфер " + Math.floor(ahead) + " с" : "Подготовка видео…";
+  }
+  controls.querySelector("details").addEventListener("toggle", streamInfo);
+  for (const event of ["loadedmetadata","resize","progress","emptied","afime-cast-update","afime-quality"]) {
+    video.addEventListener(event, streamInfo);
+  }
+  streamInfo();
   const inRoom = video.hasAttribute("data-room-player");
   const player = window.afimePlayer;
   const output = () => video.afimeCast || video;
@@ -40,7 +62,39 @@
   const countdown = overlay.querySelector("[data-countdown]");
   const cancelNext = overlay.querySelector("[data-cancel-next]");
   const personalNext = inRoom ? null : document.querySelector("[data-player-next]");
+  const layoutRoot = theater.closest(".watch-layout");
+  const switcher = layoutRoot?.querySelector(".watch-switch");
+  const episodes = layoutRoot?.querySelector(".watch-episodes");
+  const releases = layoutRoot?.querySelector("#watch-releases, .more-releases");
+  if (switcher && episodes && releases) {
+    switcher.after(episodes);
+    switcher.hidden = false;
+    const [seriesButton, sourcesButton] = switcher.querySelectorAll("button");
+    function showSources(active) {
+      seriesButton.setAttribute("aria-pressed", String(!active));
+      sourcesButton.setAttribute("aria-pressed", String(active));
+      episodes.hidden = active;
+      releases.hidden = !active;
+    }
+    seriesButton.onclick = () => showSources(false);
+    sourcesButton.onclick = () => showSources(true);
+    layoutRoot.querySelector('a[href="#watch-releases"]')?.addEventListener("click", () => showSources(true));
+    showSources(location.hash === "#watch-releases" || (releases.id && matchMedia("(min-width:48.01rem)").matches));
+  }
   const menu = controls.querySelector("details");
+  window.afimeSheet(menu.querySelector(".video-settings"), "Настройки плеера", "(max-width: 42rem)", signal);
+  const filename = theater.parentElement.querySelector(".watch-file")?.textContent;
+  const magnet = document.querySelector(".magnet-title");
+  if (filename && magnet) {
+    const match = filename.match(/^(.+?)[ ._-]+(s\d{1,3}e\d{1,4})/i);
+    magnet.textContent = match ? match[1].replace(/[._]+/g, " ") + " · " + match[2].toUpperCase() : "Плеер";
+  }
+  function playbackLayout() {
+    document.body.classList.toggle("watching", !video.paused || !!video.afimeCast);
+  }
+  for (const event of ["play", "pause", "afime-cast-update"]) video.addEventListener(event, playbackLayout, {signal});
+  playbackLayout();
+  signal.addEventListener("abort", () => document.body.classList.remove("watching"), {once:true});
   document.addEventListener("click", event => {
     if (!menu.contains(event.target)) menu.open = false;
   }, { signal });
@@ -65,18 +119,65 @@
   setting("cue-color", value => video.style.setProperty("--cue-color", value));
   const pip = controls.querySelector("[data-pip]");
   pip.hidden = !(document.pictureInPictureEnabled && video.requestPictureInPicture);
+  function menuLabel(target, icon, text) {
+    const svg = icon.querySelector("svg").cloneNode(true);
+    svg.removeAttribute("id");
+    target.replaceChildren(svg, text);
+  }
+  const menuPip = controls.querySelector("[data-menu-pip]");
+  menuLabel(menuPip, pip, menuPip.textContent);
+  menuPip.hidden = pip.hidden;
+  let pipTransition;
+  let leavingPlayer = false;
+  function canOpenPip() {
+    return !leavingPlayer && !signal.aborted && video.isConnected && !video.afimeCast &&
+      !video.error && !video.seeking && !video.dataset.reloading && !video.ended &&
+      video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+  }
+  function updatePip() {
+    const active = document.pictureInPictureElement === video;
+    pip.disabled = menuPip.disabled = !!pipTransition || (!active && !canOpenPip());
+  }
+  for (const event of ["loadeddata", "canplay", "playing", "emptied", "error", "ended",
+                       "seeking", "seeked", "resize", "afime-cast-update", "afime-playback-state"]) {
+    video.addEventListener(event, updatePip, {signal});
+  }
+  updatePip();
   for (const event of ["enterpictureinpicture", "leavepictureinpicture"]) {
     video.addEventListener(event, () => {
       const active = event === "enterpictureinpicture";
+      menuLabel(menuPip, pip, active ? "Вернуть видео в плеер" : "Картинка в картинке");
       setButtonState(pip, active, active ? "Вернуть видео в плеер" : "Картинка в картинке");
-    });
+      updatePip();
+    }, {signal});
   }
-  pip.onclick = async () => {
+  async function togglePip() {
+    if (pipTransition || leavingPlayer || signal.aborted) return;
+    const exiting = document.pictureInPictureElement === video;
+    if (!exiting && !canOpenPip()) return;
     menu.open = false;
     try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else await video.requestPictureInPicture();
-    } catch { player.message("Браузер не разрешил открыть отдельное окно."); }
+      pipTransition = exiting ? document.exitPictureInPicture() : video.requestPictureInPicture();
+      updatePip();
+      await pipTransition;
+    } catch {
+      if (!signal.aborted && !leavingPlayer) player.message("Не удалось переключить режим «Картинка в картинке».");
+    } finally {
+      pipTransition = undefined;
+      updatePip();
+    }
+  }
+  pip.onclick = menuPip.onclick = togglePip;
+  video.afimeClosePip = async (switching = false) => {
+    leavingPlayer = switching;
+    updatePip();
+    try {
+      await pipTransition?.catch(() => {});
+      if (document.pictureInPictureElement === video) await document.exitPictureInPicture();
+    } finally {
+      leavingPlayer = false;
+      updatePip();
+    }
   };
   if (!inRoom) {
     setting("speed", value => { video.defaultPlaybackRate = video.playbackRate = Number(value); });
@@ -88,11 +189,13 @@
     const layout = theater.closest(".watch-layout");
     const menuCinema = controls.querySelector("[data-menu-cinema]");
     controls.querySelector("[data-menu-skip]").onclick = () => controls.querySelector("[data-skip]").click();
+    const skip = controls.querySelector("[data-menu-skip]");
+    menuLabel(skip, controls.querySelector("[data-skip]"), skip.textContent);
     menuCinema.onclick = () => cinema.click();
     function updateCinema() {
       const active = layout.classList.contains("cinema");
       setButtonState(cinema, active, active ? "Выйти из режима кинотеатра" : "Режим кинотеатра");
-      menuCinema.textContent = cinema.title;
+      menuLabel(menuCinema, cinema, cinema.title);
     }
     updateCinema();
     cinema.onclick = () => {
@@ -257,6 +360,22 @@
     else if (output().paused) output().play().catch(() => {});
     else output().pause();
   });
+  const previewTime = document.createElement("span");
+  previewTime.className = "seek-time";
+  previewTime.hidden = true;
+  controls.append(previewTime);
+  seek.addEventListener("pointermove", event => {
+    if (!video.duration || !Number.isFinite(video.duration)) return;
+    const rect = seek.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const seconds = Math.floor(Math.min(1, Math.max(0, x / rect.width)) * video.duration);
+    previewTime.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    previewTime.style.left = Math.min(rect.width - 24, Math.max(40, x + seek.offsetLeft)) + "px";
+    previewTime.hidden = false;
+  });
+  for (const event of ["pointerleave", "pointercancel", "pointerup"]) {
+    seek.addEventListener(event, () => { previewTime.hidden = true; });
+  }
   seek.addEventListener("pointerdown", () => { dragging = true; });
   seek.addEventListener("pointerup", () => { dragging = false; });
   seek.addEventListener("pointercancel", () => { dragging = false; });
@@ -301,6 +420,7 @@
   const canExpand = document.fullscreenEnabled && theater.requestFullscreen;
   fullscreen.hidden = !(canExpand || video.webkitEnterFullscreen);
   function toggleFullscreen() {
+    if (pipTransition || leavingPlayer) return;
     if (document.fullscreenElement === theater) document.exitFullscreen().catch(() => {});
     else if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen?.();
     else if (canExpand) theater.requestFullscreen().catch(() => {});
@@ -336,6 +456,9 @@
       const rect = video.getBoundingClientRect();
       const fraction = (event.clientX - rect.left) / rect.width;
       if (!inRoom && (fraction < .32 || fraction > .68) && Number.isFinite(video.duration)) {
+        jump.textContent = fraction < .32 ? "−10 с" : "+10 с";
+        jump.style.left = fraction < .32 ? "22%" : "78%";
+        jump.animate([{opacity:1},{opacity:0}], {duration:700});
         video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + (fraction < .32 ? -10 : 10)));
         showControls();
       } else toggleFullscreen();

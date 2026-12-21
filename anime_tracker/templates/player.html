@@ -13,7 +13,7 @@
       </div>
     </div>
   {% elif magnet_mode %}
-    <h1>Плеер</h1>
+    <h1{% if token %} class="magnet-title"{% endif %}>Плеер</h1>
     {% if magnet_max_length %}
       <form class="player-search" action="{% url 'player-magnet' %}?ctx=new" method="post">
         {% csrf_token %}
@@ -81,6 +81,12 @@
         {% endif %}
       </div>
       <aside class="watch-sidebar" aria-label="Источники видео">
+        {% if token and episode_strip and viewing %}
+          <div class="watch-switch" role="group" aria-label="Выбор видео" hidden>
+            <button type="button">Серии</button>
+            <button type="button">Раздачи</button>
+          </div>
+        {% endif %}
         {% if files and not token %}
           <section class="watch-sources">
             <h2>Файлы раздачи</h2>
@@ -91,7 +97,7 @@
         {% if releases %}
           {% include "player/sources.html" %}
         {% elif viewing and not pending and not searched and not error %}
-          <p><a href="{% url 'anime-watch' viewing.id %}{% if viewing.episode %}?episode={{ viewing.episode }}{% endif %}">Найти другие раздачи</a></p>
+          <p class="more-releases"><a href="{% url 'anime-watch' viewing.id %}{% if viewing.episode %}?episode={{ viewing.episode }}{% endif %}">Найти другие раздачи</a></p>
         {% endif %}
       </aside>
     </div>

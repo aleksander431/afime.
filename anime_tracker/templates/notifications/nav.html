@@ -7,4 +7,9 @@
       <span class="notice-count" aria-hidden="true">{% if unread_notice_count > 99 %}99+{% else %}{{ unread_notice_count }}{% endif %}</span>
     {% endif %}
   </a>
+  <dialog id="notice-preview" class="mobile-sheet" aria-label="Уведомления">
+    <header>Уведомления<button type="button" aria-label="Закрыть">×</button></header>
+    <div data-notice-content aria-live="polite"></div>
+    <a class="all-notices" href="{% url 'notifications' %}">Все уведомления →</a>
+  </dialog>
 {% endif %}

@@ -24,6 +24,7 @@
         <li class="release-option" data-quality="{{ release.quality }}" data-release-dubs="{{ release.dubs|join:' ' }}"{% if release.details_pending %} data-details-pending{% endif %}>
           <button name="release" value="{{ id }}"{% if id == current_release %} aria-current="true"{% endif %}>
             <span class="release-dubs"{% if not release.dub_names %} hidden{% endif %}>{{ release.dub_names|join:" · " }}</span>
+            {% if id == current_release %}<span class="release-active">{% include "icon.html" with icon="check" only %} Выбрано</span>{% endif %}
             <strong class="release-title">{{ release.title }}</strong>
             {% if release.indexer or release.seeders is not None or release.quality or release.season_match or release.episode_match %}
               <span class="release-meta">

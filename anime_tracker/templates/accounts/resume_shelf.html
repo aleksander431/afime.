@@ -1,4 +1,5 @@
 <div data-resume-content>
+  <a class="history-shortcut" href="{% url 'history' %}" title="История просмотра" aria-label="История просмотра">{% include "icon.html" with icon="history" only %}</a>
   {% if undo %}
     <form method="post" action="{% url 'resume-clear' %}" data-resume-action>
       {% csrf_token %}
@@ -23,7 +24,11 @@
               <form method="post" action="{% url 'player-resume' episode.pk %}?ctx=new">
                 {% csrf_token %}
                 <button type="submit" class="resume-card">
-                  {% include "catalog/thumb.html" with anime=episode.state.anime only %}
+                  <span class="resume-scene">
+                    {% if episode.state.anime.banner_url %}<img alt="" loading="lazy" src="{{ episode.state.anime.banner_url }}" referrerpolicy="no-referrer">
+                    {% else %}{% include "catalog/thumb.html" with anime=episode.state.anime only %}{% endif %}
+                    {% include "icon.html" with icon="play" only %}
+                  </span>
                   <span class="resume-card-copy">
                     <strong title="{{ episode.state.anime.title }}">{{ episode.state.anime.title }}</strong>
                     <small>Серия {{ episode.number }} · <span class="resume-time">{{ episode.position_label }}{% if episode.duration_seconds %} из {{ episode.duration_label }}{% endif %}</span></small>

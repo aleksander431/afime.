@@ -1,6 +1,22 @@
 (() => {
   const root = document.querySelector("[data-list-actions]");
   if (!root) return;
+  const view = document.querySelector("[data-view-mode]");
+  if (view) {
+    function mode(compact) {
+      view.setAttribute("aria-pressed", String(compact));
+      root.classList.toggle("compact-list", compact);
+    }
+    try { mode(localStorage.getItem("afime.rows") === "1"); } catch {}
+    view.onclick = () => {
+      const compact = !root.classList.contains("compact-list");
+      mode(compact);
+      try { localStorage.setItem("afime.rows", compact ? "1" : "0"); } catch {}
+    };
+    root.addEventListener("change", event => {
+      if (event.target.matches(".quick-status select")) event.target.form.classList.add("changed");
+    });
+  }
   const grid = root.querySelector("[data-catalog-items]");
   const empty = root.querySelector("[data-list-empty]");
   const dialog = root.querySelector("[data-list-dialog]");
@@ -127,6 +143,16 @@
         if (inDialog) dialog.close();
         const next = card.nextElementSibling;
         const previous = card.previousElementSibling;
+        if (tabs && action === "remove") {
+          const bookmark = data.get("action") === "bookmark";
+          for (const tab of tabs.querySelectorAll("a")) {
+            const key = new URL(tab.href).searchParams.get("tab");
+            const count = tab.querySelector("[data-count]");
+            if (count && (bookmark ? key === "bookmarks" : key === "all" || key === card.dataset.status)) {
+              count.textContent = Math.max(0, Number(count.textContent) - 1);
+            }
+          }
+        }
         keepPlace(next || previous, () => card.remove());
         if (action === "unsubscribe") {
           undo = { card, next, previous, url: form.action, data };

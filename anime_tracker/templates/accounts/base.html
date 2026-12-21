@@ -7,11 +7,14 @@
   <meta name="theme-color" content="#182327">
   <link rel="manifest" href="{% static 'afime.webmanifest' %}">
   <link rel="apple-touch-icon" href="{% static 'afime-180.png' %}">
+  <script src="{% static 'sheets.js' %}" defer></script>
+  <script src="{% static 'appearance.js' %}"></script>
   <script src="{% static 'device.js' %}" defer></script>
   <link rel="icon" href="{% static 'afime-mark.svg' %}" type="image/svg+xml" sizes="any">
   <link rel="stylesheet" href="{% static 'site.css' %}">
   {% block extra_head %}{% endblock %}
   <link rel="stylesheet" href="{% static 'icons.css' %}">
+  <link rel="stylesheet" href="{% static 'refine.css' %}">
   {% if user.is_authenticated %}
     <script src="{% static 'calendar-timezone.js' %}" {% if auto_timezone %}data-refresh{% endif %} defer></script>
   {% endif %}
@@ -27,7 +30,7 @@
           afime
         </a>
         {% if user.is_authenticated %}
-          <form class="site-search" method="get" action="{% url 'catalog' %}" role="search" data-search-suggestions="{% url 'catalog-suggestions' %}">
+          <form id="global-search" class="site-search" method="get" action="{% url 'catalog' %}" role="search" data-search-suggestions="{% url 'catalog-suggestions' %}">
             <input type="search" name="q" aria-label="Название аниме" placeholder="Найти аниме" maxlength="150" autocomplete="off" required>
             <button type="submit" class="icon-action" aria-label="Поиск" title="Поиск">{% include "icon.html" with icon="search" only %}</button>
             <div class="site-search-popup" data-search-popup hidden>
@@ -38,6 +41,7 @@
           </form>
           <script src="{% static 'search-suggestions.js' %}" defer></script>
           <div class="site-personal">
+            <button type="button" class="site-icon-link search-toggle" aria-expanded="false" aria-controls="global-search" aria-label="Поиск по сайту">{% include "icon.html" with icon="search" only %}</button>
             {% include "notifications/nav.html" %}
             <a class="site-icon-link" href="{% url 'account' %}" aria-label="Аккаунт" title="Аккаунт"{% if current == "account" %} aria-current="page"{% endif %}>
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -52,13 +56,13 @@
       </div>
       {% if user.is_authenticated %}
         <nav class="site-nav shell" aria-label="Основная навигация">
-          <a href="{% url 'home' %}"{% if current == "home" %} aria-current="page"{% endif %}>Главная</a>
-          <a href="{% url 'catalog' %}"{% if current == "catalog" or current == "anime-detail" or viewing %} aria-current="page"{% endif %}>Каталог</a>
-          <a href="{% url 'my-list' %}"{% if current == "my-list" %} aria-current="page"{% endif %} aria-label="Мой список"><span class="site-nav-list">Мой список</span><span class="site-nav-list-short">Список</span></a>
-          <a href="{% url 'calendar' %}"{% if current == "calendar" %} aria-current="page"{% endif %}>Календарь</a>
+          <a href="{% url 'home' %}"{% if current == "home" %} aria-current="page"{% endif %}>{% include "icon.html" with icon="home" only %}Главная</a>
+          <a href="{% url 'catalog' %}"{% if current == "catalog" or current == "anime-detail" or viewing %} aria-current="page"{% endif %}>{% include "icon.html" with icon="grid" only %}Каталог</a>
+          <a href="{% url 'my-list' %}"{% if current == "my-list" %} aria-current="page"{% endif %} aria-label="Мой список">{% include "icon.html" with icon="list" only %}<span class="site-nav-list">Мой список</span><span class="site-nav-list-short">Список</span></a>
+          <a href="{% url 'calendar' %}"{% if current == "calendar" %} aria-current="page"{% endif %}>{% include "icon.html" with icon="calendar" only %}Календарь</a>
           <div class="site-nav-extra">{% include "accounts/nav_extra.html" %}</div>
           <details class="site-nav-more" data-site-more>
-            <summary>Ещё</summary>
+            <summary>{% include "icon.html" with icon="more" only %}Ещё</summary>
             <div class="site-nav-menu">{% include "accounts/nav_extra.html" %}</div>
           </details>
         </nav>

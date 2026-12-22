@@ -31,6 +31,45 @@ TORZNAB = b"""<indexers>
     TORRSERVER_URL="http://torrserver.example.test:8090",
 )
 class IntegrationTests(TestCase):
+    async def test_monitor_lifespan(self):
+        import asyncio
+        from .monitoring import lifespan
+
+        messages = asyncio.Queue()
+        await messages.put({"type": "lifespan.startup"})
+        replies = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+        def stop():
+            loop.call_soon_threadsafe(messages.put_nowait, {"type": "lifespan.shutdown"})
+
+        with patch("anime_tracker.monitoring.collect", side_effect=stop) as collect:
+            await asyncio.wait_for(lifespan(messages.get, replies.put), timeout=5)
+            collect.assert_called_once()
+        self.assertEqual(replies.get_nowait()["type"], "lifespan.startup.complete")
+        self.assertEqual(replies.get_nowait()["type"], "lifespan.shutdown.complete")
+
+    def test_history_retention_and_permissions(self):
+        from datetime import timedelta
+        from collections import Counter
+        from django.utils import timezone
+        from . import monitoring
+
+        url = reverse("admin:server-history")
+        limited = Client()
+        limited.force_login(get_user_model().objects.create_user(username="observer", is_staff=True))
+        self.assertEqual(limited.get(url).status_code, 403)
+        monitoring.ServerSample.objects.create(at=timezone.now() - timedelta(days=2), viewers=7)
+        with patch.object(monitoring, "_counts", Counter()), patch("anime_tracker.transcoding.gpu_busy", return_value=None):
+            monitoring.record("private.mkv")
+            monitoring.record("busy")
+            monitoring.record("busy")
+            monitoring.sample()
+            monitoring.sample()
+        self.assertEqual(monitoring.ServerSample.objects.count(), 2)
+        rows = self.client.get(url).json()["samples"]
+        self.assertEqual([row["issues"] for row in rows], [{"busy": 2}, {}])
+        self.assertIsNone(rows[0]["gpu"])
+
     def setUp(self):
         cache.clear()
         self.addCleanup(cache.clear)

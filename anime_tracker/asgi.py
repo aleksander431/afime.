@@ -15,7 +15,7 @@ from django.db.models.signals import post_delete, post_save
 from django.utils import timezone
 
 from .wsgi import application as django_app
-from . import accounts, room_access, watch_room
+from . import monitoring, accounts, room_access, watch_room
 from .models import RoomInvitation, WatchRoom
 
 
@@ -80,6 +80,8 @@ def snapshot(scope, guest_id, *, with_room=False):
 
 
 async def application(scope, receive, send):
+    if scope["type"] == "lifespan":
+        return await monitoring.lifespan(receive, send)
     if scope["type"] != "websocket":
         return await http(scope, receive, send)
     match = re.fullmatch(r"/together/(?:guest/([0-9]{1,18})/)?live/", scope["path"])

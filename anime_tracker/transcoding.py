@@ -14,6 +14,8 @@ from time import monotonic
 from urllib.parse import urlencode
 
 from django.conf import settings
+
+from . import monitoring
 from django.core.cache import cache
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.urls import reverse
@@ -191,6 +193,7 @@ def encode_segment(source, info, audio, height, start):
         except (subprocess.CalledProcessError, ValueError):
             if not hardware:
                 raise
+            monitoring.record("fallback")
             cache.set("vaapi-cooldown", True, 60)
             hardware = False
             data = encode(source, info, audio, height, start, False)
@@ -206,6 +209,7 @@ def segment(source, info, audio, height, start, viewer):
     key = (settings.TORRSERVER_URL, source[0], source[1], audio, height, start, RATES[height], SECONDS)
     result = segments.get(key, lambda: encode_segment(source, info, audio, height, start))
     if result is None:
+        monitoring.record("busy")
         return HttpResponse(status=503, headers={"Retry-After": "3"})
     data, hardware, speed = result
     duration = min(SECONDS, info["duration"] - start)
@@ -223,11 +227,7 @@ def segment(source, info, audio, height, start, viewer):
 def metrics():
     with lock:
         live = [dict(v) for v in sessions.values() if monotonic() - v["at"] < 45]
-    busy = None
-    try:
-        busy = int(Path("/sys/class/drm/renderD128/device/gpu_busy_percent").read_text())
-    except (OSError, ValueError):
-        pass
+    busy = gpu_busy()
     return dict(vaapi=gpu() and not cache.get("vaapi-cooldown"), busy=busy, limit=LIMIT, sessions=live, segments=segments.stats())
 
 
@@ -316,4 +316,13 @@ def serve(request, source, audio, asset, viewer, mkv_token=None):
             text = playlist(info["duration"], height)
         return HttpResponse(text, content_type=mkv_player.PLAYLIST_TYPE)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        monitoring.record("hls")
         return HttpResponse("Не удалось подготовить видео. Выберите оригинал.", status=503)
+
+
+def gpu_busy():
+    try:
+        busy = int(Path("/sys/class/drm/renderD128/device/gpu_busy_percent").read_text())
+    except (OSError, ValueError):
+        return None
+    return busy if 0 <= busy <= 100 else None

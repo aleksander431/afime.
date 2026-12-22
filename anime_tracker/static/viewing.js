@@ -15,6 +15,27 @@
       headers: {"X-CSRFToken": form.elements.csrfmiddlewaretoken.value}});
   }
 
+  let stalls = 0;
+  let started = false;
+  video.addEventListener("playing", () => { started = true; }, {signal});
+  video.addEventListener("waiting", () => {
+    if (started && !video.paused && !video.seeking && !video.afimeCast) stalls++;
+    started = false;
+  }, {signal});
+  video.addEventListener("error", () => {
+    const issue = {2:"network", 3:"decode", 4:"format"}[video.error?.code];
+    if (issue && !video.afimeCast && !video.dataset.reloading) {
+      post(presence, {id, token: form.elements.token.value, issue}).catch(() => {});
+    }
+  }, {signal});
+  function bufferAhead() {
+    const ranges = video.buffered;
+    const t = video.currentTime;
+    for (let i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) <= t && ranges.end(i) >= t) return Math.floor(ranges.end(i) - t);
+    }
+    return 0;
+  }
   let live = false;
   let last = 0;
   function report(stop = false) {
@@ -28,6 +49,7 @@
     live = true;
     last = Date.now();
     post(presence, {id, token: form.elements.token.value, room: form.elements.room?.value || "",
+      buffer: bufferAhead(), stalls, height: video.videoHeight,
       position: Math.floor(target.currentTime || 0), quality: video.dataset.quality || "",
       cast: video.afimeCast ? "1" : ""}).catch(() => {});
   }

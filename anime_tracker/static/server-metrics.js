@@ -29,7 +29,9 @@
       const time = Math.floor(row.position / 60) + ":" + String(row.position % 60).padStart(2, "0");
       const quality = row.quality === "auto" ? "Авто" : row.quality ? row.quality + "p" : "Оригинал";
       for (const [label, value] of [["Зритель", row.user], ["Видео", row.title],
-        ["Позиция", time], ["Режим", row.cast ? "Google Cast" : quality]]) {
+        ["Позиция", time], ["Режим", row.cast ? "Google Cast" : quality],
+        ["Видео · буфер · остановки", row.cast || row.buffer == null ? "Нет данных" :
+          (row.height ? row.height + "p" : "—") + " · " + row.buffer + " с · " + row.stalls]]) {
         const field = document.createElement("span");
         const caption = document.createElement("small");
         caption.textContent = label;

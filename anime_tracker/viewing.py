@@ -11,7 +11,7 @@ from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import playback, player, shikimori
+from . import monitoring, playback, player, shikimori
 
 _lock = Lock()
 _live = {}
@@ -47,7 +47,16 @@ def heartbeat(request):
     else:
         player.load_stream_token(request, data.get("token", ""))
         title = "Совместный просмотр" if data.get("room") else "Видео по magnet-ссылке"
-    row = dict(user=request.user.get_username(), title=title, position=position,
+    if data.get("issue") in ("network", "decode", "format"):
+        monitoring.record(data["issue"])
+        return HttpResponse(status=204)
+    diagnostics = {}
+    if not data.get("cast"):
+        for name, limit in (("buffer", 86400), ("stalls", 100000), ("height", 16384)):
+            value = data.get(name, "")
+            if value.isascii() and value.isdigit() and len(value) <= 6 and int(value) <= limit:
+                diagnostics[name] = int(value)
+    row = dict(**diagnostics, user=request.user.get_username(), title=title, position=position,
                cast=bool(data.get("cast")), quality=data.get("quality", "")[:6])
     active()
     with _lock:

@@ -1,3 +1,4 @@
+from datetime import timedelta
 from shutil import disk_usage
 
 import psutil
@@ -8,11 +9,12 @@ from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import path
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
-from . import integrations, media_services, transcoding, viewing
-from .models import SyncState
+from . import integrations, media_services, monitoring, transcoding, viewing
+from .models import ServerSample, SyncState
 
 
 class TrackerAdminSite(AdminSite):
@@ -20,10 +22,19 @@ class TrackerAdminSite(AdminSite):
 
     def get_urls(self):
         return [
+            path("integrations/history/", self.admin_view(self.history), name="server-history"),
             path("integrations/metrics/", self.admin_view(self.metrics), name="server-metrics"),
             path("integrations/", self.admin_view(self.integrations_view), name="integrations"),
             *super().get_urls(),
         ]
+
+    @method_decorator(require_http_methods(["GET"]))
+    def history(self, request):
+        if not request.user.has_perm("anime_tracker.view_integrationcheck"):
+            raise PermissionDenied
+        now = timezone.now()
+        rows = ServerSample.objects.filter(at__gte=now - timedelta(days=1)).order_by("at")
+        return JsonResponse({"now": now, "samples": list(rows.values()), "messages": monitoring.MESSAGES})
 
     @method_decorator(require_http_methods(["GET"]))
     def metrics(self, request):

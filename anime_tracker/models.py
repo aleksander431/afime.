@@ -446,3 +446,12 @@ class CastStream(models.Model):
     content_type = models.CharField(max_length=128)
     audio = models.CharField(max_length=16, blank=True)
     external_audio = models.JSONField(default=list)
+
+
+class ServerSample(models.Model):
+    at = models.DateTimeField(primary_key=True, default=timezone.now)
+    cpu = models.FloatField(null=True)
+    ram = models.FloatField(null=True)
+    gpu = models.PositiveSmallIntegerField(null=True)
+    viewers = models.PositiveIntegerField()
+    issues = models.JSONField(default=dict)

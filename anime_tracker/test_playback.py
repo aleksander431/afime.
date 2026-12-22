@@ -66,7 +66,12 @@ class PlaybackTests(TestCase):
         for _ in range(2):
             self.assertEqual(self.client.post(reverse("player-opening"), data).json(), {"start": 12, "end": 102})
         fetch.assert_called_once_with("https://api.aniskip.com/v2/skip-times/42/1?types=op&episodeLength=1400", timeout=3)
+        data.update(buffer=12, height=1080, stalls=2)
         self.assertEqual(self.client.post(reverse("player-heartbeat"), data).status_code, 204)
+        self.assertEqual(viewing.active()[0]["buffer"], 12)
+        with patch("anime_tracker.viewing.monitoring.record") as event:
+            self.client.post(reverse("player-heartbeat"), dict(data, issue="decode"))
+            event.assert_called_once_with("decode")
         self.assertEqual(viewing.active()[0]["position"], 123)
         other = Client()
         other.force_login(self.other)

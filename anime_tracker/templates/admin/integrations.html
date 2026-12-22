@@ -3,6 +3,7 @@
 {% block extrahead %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'watching.css' %}">
+  <script defer src="{% static 'server-history.js' %}"></script>
   <script defer src="{% static 'server-metrics.js' %}"></script>
 {% endblock %}
 {% block breadcrumbs %}
@@ -23,6 +24,14 @@
     </div>
     <h2>Активные просмотры · последние 45 секунд</h2>
     <div data-watching>Загрузка…</div>
+    <h2>История нагрузки</h2>
+    <div data-history="{% url 'admin:server-history' %}">
+      <label>Период <select><option value="1">За час</option><option value="6">За 6 часов</option><option value="24">За сутки</option></select></label>
+      <span role="status">Загрузка…</span>
+      <div data-charts></div>
+      <h3>Журнал ошибок</h3>
+      <div data-events></div>
+    </div>
     <p>Диск приложения · {% if disk %}свободно <strong>{{ disk.free|filesizeformat }}</strong> из {{ disk.total|filesizeformat }}{% else %}нет данных{% endif %}</p>
     <div style="overflow-x: auto">
       <table style="width: 100%">

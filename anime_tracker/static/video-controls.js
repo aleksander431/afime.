@@ -196,9 +196,11 @@
       setButtonState(cinema, active, active ? "Выйти из режима кинотеатра" : "Режим кинотеатра");
       menuLabel(menuCinema, cinema, cinema.title);
     }
+    const savedCinema = player.preference("cinema");
+    if (typeof savedCinema === "boolean") layout.classList.toggle("cinema", savedCinema);
     updateCinema();
     cinema.onclick = () => {
-      layout.classList.toggle("cinema");
+      player.preference("cinema", layout.classList.toggle("cinema"));
       updateCinema();
       menu.open = false;
       theater.scrollIntoView({block: "center"});

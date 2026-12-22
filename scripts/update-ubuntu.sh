@@ -58,7 +58,12 @@ fi
 
 compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" "${profile[@]}")
 if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAPI:-auto} != off ]]; then
-    export AFIME_RENDER_GID=$(stat -c %g /dev/dri/renderD128)
+    AFIME_RENDER_GID=$(stat -c %g /dev/dri/renderD128)
+    export AFIME_RENDER_GID
+    # sudo normally clears the caller's environment. Forward only the device GID.
+    if [[ ${compose[0]} == sudo ]]; then
+        compose=(sudo "AFIME_RENDER_GID=$AFIME_RENDER_GID" "${compose[@]:1}")
+    fi
     compose+=(-f "$release/compose.vaapi.yaml")
 fi
 "${compose[@]}" config --quiet

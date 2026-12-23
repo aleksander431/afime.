@@ -2,9 +2,9 @@
 
 afime — трекер аниме и плеер для нескольких пользователей на домашнем сервере. Shikimori поставляет каталог и расписание, JacRed и Knaben находят раздачи, а TorrServer передаёт видео. У каждого аккаунта свои списки, оценки, закладки, уведомления и прогресс просмотра. Для совместного просмотра есть общая комната. Приложение работает на Django и PostgreSQL и запускается через Docker Compose.
 
-**[afime 0.8.0](https://github.com/aleksander431/afime./releases/tag/v0.8.0)** · [Установщик Ubuntu](https://github.com/aleksander431/afime./releases/download/v0.8.0/afime-ubuntu.run) · [SHA-256](https://github.com/aleksander431/afime./releases/download/v0.8.0/afime-ubuntu.run.sha256)
+**[afime 0.8.1](https://github.com/aleksander431/afime./releases/tag/v0.8.1)** · [Установщик Ubuntu](https://github.com/aleksander431/afime./releases/download/v0.8.1/afime-ubuntu.run) · [SHA-256](https://github.com/aleksander431/afime./releases/download/v0.8.1/afime-ubuntu.run.sha256)
 
-В версии 0.8.0 появился режим Lite для серверов с небольшим объёмом памяти. В обеих версиях можно искать раздачи RuTracker по названию прямо в плеере и комнате.
+В версии 0.8.1 плеер и комнаты Full и Lite поддерживают поиск RuTracker через FlareSolverr без фонового сбора раздач. [Как включить при обновлении с 0.8.0](#flaresolverr-для-поиска-по-запросу).
 
 [Скриншоты](#скриншоты) · [Установка на Ubuntu](#установка-на-ubuntu) · [Запуск из исходников](#запуск-в-docker) · [Обновление](#обновление-на-ubuntu) · [Просмотр](#просмотр) · [Настройка JacRed](#подготовка-поиска-jacred)
 
@@ -28,7 +28,7 @@ sha256sum -c afime-ubuntu.run.sha256 && bash afime-ubuntu.run --lite
 
 #### FlareSolverr для поиска по запросу
 
-Эта возможность добавлена после v0.8.0. Используйте установщик, в справке которого есть `--flaresolverr`. В новой установке укажите `bash afime-ubuntu.run --lite --flaresolverr` для Lite или `bash afime-ubuntu.run --flaresolverr` для Full. Флаг `--rutracker` для ручного поиска не нужен. Он включает отдельное фоновое обновление в Full.
+Доступно с версии 0.8.1. Используйте установщик, в справке которого есть `--flaresolverr`. В новой установке укажите `bash afime-ubuntu.run --lite --flaresolverr` для Lite или `bash afime-ubuntu.run --flaresolverr` для Full. Флаг `--rutracker` для ручного поиска не нужен. Он включает отдельное фоновое обновление в Full.
 
 Для существующей установки задайте в её .env отдельную строку `AFIME_FLARESOLVERR=1` и запустите новый установщик с прежней папкой и именем проекта. Скрипты обновления из v0.8.0 ещё не знают об этом параметре. Если уже включён профиль rutracker, новый установщик использует его контейнер автоматически. При ручном запуске Compose добавьте к своим файлам `-f compose.solver.yaml --profile solver` перед командой up.
 
@@ -123,7 +123,7 @@ JacRed доступен на [127.0.0.1:9117](http://127.0.0.1:9117/). Если 
 
 ## Обновление на Ubuntu
 
-**Если у тебя 0.6.0 или 0.7.0**, сначала [замени скрипты](#переход-со-старого-скрипта-обновления), чтобы получить исправление для VAAPI. Для последующих обновлений выполни команду ниже. Без аргумента скрипт берёт последний опубликованный релиз. Чтобы установить конкретную версию, передай тег, например `bash scripts/update-ubuntu.sh v0.8.0`.
+**Если у тебя 0.6.0 или 0.7.0**, сначала [замени скрипты](#переход-со-старого-скрипта-обновления), чтобы получить исправление для VAAPI. Для последующих обновлений выполни команду ниже. Без аргумента скрипт берёт последний опубликованный релиз. Чтобы установить конкретную версию, передай тег, например `bash scripts/update-ubuntu.sh v0.8.1`.
 
 ```bash
 cd ~/afime
@@ -146,7 +146,7 @@ bash scripts/update-ubuntu.sh
   cd ~/afime
   umask 077
   test -f .env
-  tag=v0.8.0
+  tag=v0.8.1
   mkdir -p scripts
   tmp=$(mktemp -d)
   gh release download "$tag" --repo aleksander431/afime. --archive=tar.gz --output "$tmp/source.tar.gz"
@@ -407,7 +407,7 @@ docker compose --profile rutracker logs --timestamps --tail 20 rutracker-refresh
 Если сервер установлен через GitHub Releases, смотри журнал через Compose-файл установленной версии. Подставь её тег и имя своего проекта Compose.
 
 ```bash
-docker compose --env-file .env -f releases/v0.8.0/compose.yaml -p afime \
+docker compose --env-file .env -f releases/v0.8.1/compose.yaml -p afime \
   --profile rutracker logs --tail 30 --timestamps rutracker-refresh
 ```
 

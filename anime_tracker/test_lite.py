@@ -1,3 +1,5 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -13,6 +15,8 @@ from .test_player import FILES, INFO_HASH, MAGNET
 @override_settings(LITE=True, LITE_SEARCH=False)
 class LiteTests(TestCase):
     def setUp(self):
+        folder = self.enterContext(TemporaryDirectory())
+        self.enterContext(self.settings(RUTRACKER_SESSION_FILE=Path(folder) / "bb_session"))
         self.owner = get_user_model().objects.create_user(username="viewer")
         self.client.force_login(self.owner)
         self.add = self.enterContext(patch.object(media_services, "add_release", return_value=INFO_HASH))

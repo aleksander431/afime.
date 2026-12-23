@@ -5,5 +5,8 @@
       <h2><a href="{% url 'admin:integrations' %}">Интеграции</a></h2>
     </div>
   {% endif %}
+  {% if ru.last.expired %}
+    <p class="errornote"><a href="{% url 'admin:integrations' %}#rutracker">RuTracker требует входа. Обновите сессию.</a></p>
+  {% endif %}
   {{ block.super }}
 {% endblock %}

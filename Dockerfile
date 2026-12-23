@@ -7,7 +7,7 @@ COPY requirements.txt .
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg mesa-va-drivers \
     && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir -r requirements.txt \
-    && useradd --create-home app
+    && useradd --create-home app && install -d -m 700 -o app -g app /home/app/.afime
 
 ADD https://registry.npmjs.org/hls.js/-/hls.js-1.7.3.tgz /tmp/hls.tgz
 RUN mkdir /app/vendor \

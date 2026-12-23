@@ -24,6 +24,36 @@
     </div>
     <h2>Активные просмотры · последние 45 секунд</h2>
     <div data-watching>Загрузка…</div>
+    {% if ru %}
+      <h2 id="rutracker">RuTracker</h2>
+      <div style="padding:1rem;max-width:48rem">
+        <strong>{% if ru.source == "admin" %}Сессия сохранена в админке{% elif ru.source == "env" %}Сессия из .env{% elif ru.source == "error" %}Ошибка чтения сессии{% else %}Сессия не настроена{% endif %}</strong>
+        · FlareSolverr {{ ru.solver|yesno:"включён,выключен" }}
+        {% if ru.last.expired %}<p class="errornote">RuTracker запросил вход. Обновите сессию и проверьте поиск.</p>{% endif %}
+        <p role="status">{% if ru.last %}{{ ru.last.at|date:"d.m.Y H:i:s" }} · {{ ru.last.message|default:"Поиск доступен" }}{% else %}Поиск ещё не проверен{% endif %}</p>
+        <form method="post" action="{% url 'admin:tracker-session' %}">
+          {% csrf_token %}
+          <button type="submit" class="button" name="action" value="check">Проверить поиск</button>
+          <span class="help">Запрос без кэша, до 45 секунд</span>
+        </form>
+        <p>Поиск использует одну сессию для всех аккаунтов. При проверке Cloudflare её также получает локальный FlareSolverr. Пароль RuTracker не нужен.</p>
+        <form method="post" action="{% url 'admin:tracker-session' %}" autocomplete="off">
+          {% csrf_token %}
+          <label for="ru-session">Значение bb_session</label>
+          <input id="ru-session" name="session" type="password" autocomplete="new-password" maxlength="4096" required style="max-width:90%">
+          <button type="submit" class="button" name="action" value="save">{% if ru.source %}Обновить сессию{% else %}Сохранить сессию{% endif %}</button>
+        </form>
+        {% if ru.source == "admin" %}
+          <details style="margin-top:1rem">
+            <summary>Удалить сохранённую сессию</summary>
+            <p>{% if ru.env %}Снова будет использоваться сессия из .env.{% else %}Поиск будет выполняться без авторизации.{% endif %}</p>
+            <form method="post" action="{% url 'admin:tracker-session' %}">{% csrf_token %}
+              <button type="submit" class="button" name="action" value="remove">Подтвердить удаление</button>
+            </form>
+          </details>
+        {% endif %}
+      </div>
+    {% endif %}
     <h2>Google Cast · последние 24 часа</h2>
     <div data-cast-reports>Загрузка…</div>
     <h2>История нагрузки</h2>

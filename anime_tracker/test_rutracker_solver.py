@@ -1,5 +1,7 @@
 import json
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -21,6 +23,8 @@ def blocked():
 @override_settings(RUTRACKER_SOLVER=True, RUTRACKER_SESSION="example")
 class BrowserSearchTests(TestCase):
     def setUp(self):
+        folder = self.enterContext(TemporaryDirectory())
+        self.enterContext(self.settings(RUTRACKER_SESSION_FILE=Path(folder) / "bb_session"))
         cache.clear()
         self.addCleanup(cache.clear)
         self.client.force_login(get_user_model().objects.create_user(username="viewer"))

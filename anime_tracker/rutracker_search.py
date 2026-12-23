@@ -11,6 +11,9 @@ from urllib.request import Request
 
 from django.conf import settings
 from django.core.cache import cache
+from django.views.decorators.debug import sensitive_variables
+
+from . import tracker_session
 
 from . import media_services as media
 from .media_services import MediaServiceError
@@ -101,14 +104,33 @@ SOLVER_URL = "http://flaresolverr:8191/v1"
 SOLVER_FAIL = "FlareSolverr не получил выдачу. Проверьте контейнер или откройте поиск в браузере."
 
 
-def browser_page(query):
+@sensitive_variables()
+def browser_page(query, cookie):
     # Omit session so the browser is destroyed after this one request.
     payload = {"cmd": "request.get", "url": search_url(query), "maxTimeout": 30000}
-    if settings.RUTRACKER_SESSION:
-        payload["cookies"] = [{"name": "bb_session", "value": settings.RUTRACKER_SESSION,
+    if cookie:
+        payload["cookies"] = [{"name": "bb_session", "value": cookie,
                                "domain": "rutracker.org", "path": "/", "secure": True}]
     request = Request(SOLVER_URL, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    result = media.get_json(request, SOLVER_FAIL, timeout=35, max_bytes=media.MAX_SEARCH_BYTES * 2)
+    try:
+        with media.opener.open(request, timeout=35) as response:
+            body = response.read(media.MAX_SEARCH_BYTES * 2 + 1)
+        if len(body) > media.MAX_SEARCH_BYTES * 2:
+            raise MediaServiceError("Ответ FlareSolverr превышает 8 МиБ.")
+        result = json.loads(body)
+    except HTTPError as exc:
+        with exc:
+            try:
+                detail = exc.read(65536).lower()
+            except (HTTPException, OSError):
+                detail = b""
+        if b"timeout" in detail and b"challenge" in detail:
+            raise MediaServiceError("FlareSolverr не прошёл проверку Cloudflare за 30 секунд. Авторизация не проверена.") from None
+        raise MediaServiceError(f"FlareSolverr вернул HTTP {exc.code}. Авторизация не проверена.") from None
+    except TimeoutError:
+        raise MediaServiceError("FlareSolverr не ответил за 35 секунд.") from None
+    except (OSError, HTTPException, ValueError):
+        raise MediaServiceError(SOLVER_FAIL) from None
     solution = result.get("solution") if isinstance(result, dict) and result.get("status") == "ok" else None
     if not isinstance(solution, dict) or not isinstance(solution.get("url"), str):
         raise MediaServiceError(SOLVER_FAIL)
@@ -130,33 +152,42 @@ def browser_page(query):
     return html
 
 
-def search(query):
-    if not settings.RUTRACKER_SOLVER:
-        return parse_page(direct_page(query))
-    key = "ru:search:" + sha256((settings.RUTRACKER_SESSION + "\0" + query).encode()).hexdigest()
-    cached = cache.get(key)
+@sensitive_variables()
+def search(query, *, probe=False):
+    cookie, source = tracker_session.current()
+    if source == "error":
+        raise MediaServiceError("Не удалось прочитать файл сессии RuTracker.")
+    if cookie and not tracker_session.valid(cookie):
+        raise MediaServiceError("Неверный формат сессии RuTracker.")
+    key = "ru:search:" + sha256((cookie + "\0" + query).encode()).hexdigest()
+    cached = cache.get(key) if settings.RUTRACKER_SOLVER and not probe else None
     if cached is not None:
         return cached
     if not search_slot.acquire(blocking=False):
         raise MediaServiceError("Уже идёт поиск на RuTracker. Повторите через несколько секунд.")
     try:
         try:
-            html = direct_page(query)
+            html = direct_page(query, cookie)
         except BrowserCheck:
-            html = browser_page(query)
+            if not settings.RUTRACKER_SOLVER:
+                raise
+            html = browser_page(query, cookie)
         rows = parse_page(html)
-        cache.set(key, rows, timeout=600)
+        tracker_session.record(cookie, "")
+        if settings.RUTRACKER_SOLVER and not probe:
+            cache.set(key, rows, timeout=600)
         return rows
+    except MediaServiceError as exc:
+        tracker_session.record(cookie, str(exc), expired=str(exc) == LOGIN)
+        raise
     finally:
         search_slot.release()
 
 
-def direct_page(query):
+@sensitive_variables()
+def direct_page(query, cookie):
     headers = {"User-Agent": "afime/0.8"}
-    cookie = settings.RUTRACKER_SESSION
     if cookie:
-        if not re.fullmatch(r"[!-~]{1,4096}", cookie) or ";" in cookie:
-            raise MediaServiceError(LOGIN)
         headers["Cookie"] = "bb_session=" + cookie
     request = Request(search_url(query), headers=headers)
     try:

@@ -48,6 +48,8 @@ services:
 
   web:
     <<: *app
+    volumes:
+      - tracker_secrets:/home/app/.afime
     restart: unless-stopped
     depends_on:
       migrate:
@@ -102,6 +104,7 @@ services:
     profiles: [rutracker, solver]
     restart: unless-stopped
     environment:
+      LOG_LEVEL: "error"
       DISABLE_MEDIA: "true"
 
   rutracker-refresh:
@@ -130,6 +133,7 @@ services:
       - torrserver_config:/opt/ts
 
 volumes:
+  tracker_secrets:
   postgres_data:
   jacred_config:
   jacred_data:

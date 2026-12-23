@@ -91,6 +91,11 @@ jobs:
           docker compose exec -T web python manage.py shell -c "
           from django.conf import settings
           assert settings.LITE and not settings.LITE_SEARCH
+          from anime_tracker import tracker_session
+          tracker_session.save('ci-only')
+          assert settings.RUTRACKER_SESSION_FILE.stat().st_mode & 0o777 == 0o600
+          assert tracker_session.current() == ('ci-only', 'admin')
+          settings.RUTRACKER_SESSION_FILE.unlink()
           assert (settings.SEGMENT_CACHE_MB, settings.TRANSCODE_LIMIT) == (16, 1)
           from urllib.request import urlopen
           assert 'lite.webmanifest' in urlopen('http://127.0.0.1:8000/accounts/login/').read().decode()

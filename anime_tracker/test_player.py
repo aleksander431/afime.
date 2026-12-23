@@ -158,6 +158,40 @@ class PlayerTests(TestCase):
         self.assertEqual(client.post(link["stop"], HTTP_X_CSRFTOKEN=csrf).status_code, 204)
         self.assertEqual(receiver.get(link["path"]).status_code, 404)
 
+        def grant():
+            return client.post(reverse("cast-start"), {"token": token, "quality": "720"},
+                               HTTP_X_CSRFTOKEN=csrf).json()
+
+        def report(item):
+            return client.post(item["stop"], {"failed": "720"}, HTTP_X_CSRFTOKEN=csrf).json()
+
+        self.assertEqual(report(grant())["stage"], "none")
+        item = grant()
+        self.assertEqual(receiver.post(item["stop"], {"failed": "720"}).status_code, 302)
+        self.assertEqual(receiver.get(item["path"]).status_code, 200)
+        self.assertEqual(report(item)["stage"], "master")
+        item = grant()
+        base = item["path"].removesuffix("master.m3u8")
+        self.assertEqual(receiver.get(base + "720.m3u8").status_code, 200)
+        self.assertEqual(receiver.get(base + "720-9.ts").status_code, 404)
+        result = report(item)
+        self.assertEqual((result["stage"], result["status"]), ("segment", 404))
+        self.assertNotIn(token, str(result))
+        self.assertEqual(receiver.get(item["path"]).status_code, 404)
+        from .cast_reports import recent
+        diagnostic = recent()[0]
+        self.assertEqual(diagnostic["steps"][-1]["status"], 404)
+        self.assertNotIn(item["path"].split("/")[3], str(diagnostic))
+        self.assertNotIn(token, str(diagnostic))
+        item = grant()
+        event = {"quality": "720", "result": "ready"}
+        self.client.force_login(get_user_model().objects.create_user(username="other-cast-viewer"))
+        self.assertEqual(self.client.post(item["event"], event).status_code, 404)
+        self.assertEqual(client.post(item["event"], event, HTTP_X_CSRFTOKEN=csrf).status_code, 204)
+        self.assertEqual(recent()[0]["steps"][0]["status"], "ready")
+        self.assertEqual(client.post(item["event"], dict(event, result="secret"),
+                                     HTTP_X_CSRFTOKEN=csrf).status_code, 400)
+
     def test_cast_hls_uses_selected_audio_and_expires(self):
         client, _ = self.prepare_player([{"id": 9, "path": "episode.mkv"}])
         watch = client.get("/player/watch/9/")

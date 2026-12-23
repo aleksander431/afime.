@@ -84,10 +84,11 @@
     },
   };
 
-  function revoke(link) {
+  function revoke(link, failed) {
     if (!link) return;
     const body = new URLSearchParams({csrfmiddlewaretoken: form.elements.csrfmiddlewaretoken.value});
-    fetch(link.stop, {method: "POST", body, keepalive: true}).catch(() => {});
+    if (failed) body.set("failed", link.path.match(/\/quality\/([^/]+)\//)?.[1] || "original");
+    return fetch(link.stop, {method: "POST", body, keepalive: true}).catch(() => null);
   }
 
   function detach() {
@@ -232,8 +233,10 @@
 
   const cancelled = error => error === "cancel" || error?.code === "cancel";
 
+  let startNumber = 0;
   async function start(existing, restartAt = 0) {
     if (button.disabled || signal.aborted) return;
+    const attempt = ++startNumber;
     button.disabled = true;
     let pending;
     let failure = "Не удалось подключиться к приёмнику Google Cast.";
@@ -262,25 +265,55 @@
       pending = await response.json();
       if (signal.aborted) return;
       failure = "Не удалось запустить видео на телевизоре.";
-      const originalMkv = body.has("mkv") && !body.get("quality");
+      const selected = body.get("quality");
+      const originalMkv = body.has("mkv") && !selected;
+      const root = pending.path.replace(/(?:quality\/(?:auto|[0-9]+)\/)?master\.m3u8$/, "");
+      async function attemptLoad(quality, fmp4) {
+        if (signal.aborted || context.getCurrentSession() !== session) throw new Error("disconnected");
+        let result = "ready";
+        try {
+          media = await loadReceiver(pending, fmp4);
+        } catch (error) {
+          const code = typeof error === "string" ? error : error?.code || error?.message;
+          result = code === "no_media_session" ? code :
+            ["load_failed", "load_media_failed"].includes(code) ? "load_failed" : "other";
+          throw error;
+        } finally {
+          if (pending.event && !signal.aborted) {
+            const params = new URLSearchParams({quality, result,
+              csrfmiddlewaretoken: form.elements.csrfmiddlewaretoken.value});
+            const report = fetch(pending.event, {method:"POST", body:params,
+              signal:AbortSignal.timeout(1500)}).catch(() => {});
+            if (result !== "ready") await report;
+          }
+        }
+      }
       try {
-        media = await loadReceiver(pending, originalMkv);
+        await attemptLoad(selected || "original", originalMkv);
       } catch (error) {
-        if (!originalMkv || cancelled(error) || signal.aborted || context.getCurrentSession() !== session) throw error;
-        // Reuse this file's temporary Cast grant, never the browser's signed URL.
-        player.message("Подготавливаем совместимый поток H.264…");
+        if ((!originalMkv && selected !== "auto" && !(Number(selected) > 720)) ||
+            cancelled(error) || signal.aborted || context.getCurrentSession() !== session) throw error;
         failure = "afime не смог подготовить совместимый поток H.264.";
         const probe = await fetch(theater.querySelector("[data-quality-url]").dataset.qualityUrl, {signal});
         if (!probe.ok) throw new Error("HTTP " + probe.status);
         const {levels} = await probe.json();
-        const height = Math.max(...Object.keys(levels).map(Number).filter(h => h <= 1080));
-        if (!Number.isFinite(height)) throw new Error();
-        if (signal.aborted) return;
-        if (context.getCurrentSession() !== session) throw new Error("disconnected");
-        pending.path = pending.path.replace(/master\.m3u8$/, "quality/" + height + "/master.m3u8");
-        failure = "Не удалось запустить совместимый поток H.264 на телевизоре.";
-        media = await loadReceiver(pending, false);
-        pending.height = height;
+        const top = Math.max(...Object.keys(levels).map(Number).filter(h => h <= 1080));
+        const heights = originalMkv && Number.isFinite(top) ? [top] : [];
+        if (levels[720] && !heights.includes(720)) heights.push(720);
+        if (!heights.length) throw error;
+        for (const height of heights) {
+          player.message("Подготавливаем H.264 · " + height + "p…");
+          pending.path = root + "quality/" + height + "/master.m3u8";
+          pending.height = height;
+          failure = "Не удалось запустить H.264 " + height + "p на телевизоре.";
+          try {
+            await attemptLoad(String(height), false);
+            break;
+          } catch (retryError) {
+            if (height === heights.at(-1) || cancelled(retryError) || signal.aborted ||
+                context.getCurrentSession() !== session) throw retryError;
+          }
+        }
       }
       if (signal.aborted) return;
       attach(pending);
@@ -297,7 +330,19 @@
         }
         if (code === "disconnected") failure = "Соединение с телевизором прервано.";
         const safe = /^(?:[a-z_]{3,35}|HTTP \d{3})$/.test(code || "");
-        errorMessage(failure + (safe ? " (" + code + ")" : ""));
+        const message = failure + (safe ? " (" + code + ")" : "");
+        errorMessage(message);
+        if (pending && ["load_failed", "load_media_failed", "no_media_session"].includes(code)) {
+          const report = revoke(pending, true);
+          pending = null;
+          report.then(async response => {
+            if (!response?.ok || response.status === 204) return;
+            const {detail, stage, status} = await response.json();
+            if (!detail || signal.aborted || video.afimeCast || button.disabled || attempt !== startNumber) return;
+            const http = status ? " · " + stage + " HTTP " + status : "";
+            errorMessage("Google Cast · " + detail + http + " (" + code + ")");
+          }).catch(() => {});
+        }
       }
     } finally {
       revoke(pending);

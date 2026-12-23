@@ -59,6 +59,9 @@ class IntegrationTests(TestCase):
         limited.force_login(get_user_model().objects.create_user(username="observer", is_staff=True))
         self.assertEqual(limited.get(url).status_code, 403)
         monitoring.ServerSample.objects.create(at=timezone.now() - timedelta(days=2), viewers=7)
+        monitoring.CastReport.objects.create(key="old", at=timezone.now() - timedelta(days=2),
+                                             quality="720", audio="0")
+        monitoring.CastReport.objects.create(key="hidden", quality="1080", audio="1")
         with patch.object(monitoring, "_counts", Counter()), patch("anime_tracker.transcoding.gpu_busy", return_value=None):
             monitoring.record("private.mkv")
             monitoring.record("busy")
@@ -66,7 +69,11 @@ class IntegrationTests(TestCase):
             monitoring.sample()
             monitoring.sample()
         self.assertEqual(monitoring.ServerSample.objects.count(), 2)
-        rows = self.client.get(url).json()["samples"]
+        history = self.client.get(url).json()
+        self.assertEqual(monitoring.CastReport.objects.count(), 1)
+        self.assertEqual(history["casts"][0]["quality"], "1080")
+        self.assertNotIn("key", history["casts"][0])
+        rows = history["samples"]
         self.assertEqual([row["issues"] for row in rows], [{"busy": 2}, {}])
         self.assertIsNone(rows[0]["gpu"])
 

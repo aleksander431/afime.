@@ -47,6 +47,19 @@ class QualityTests(SimpleTestCase):
             response = self.client.get("/player/quality/file/guest.revoked/0/preview/5.jpg")
             self.assertEqual(response.status_code, 404)
 
+    @patch("anime_tracker.transcoding.subprocess.check_output", return_value=b"ts")
+    def test_cast_profile_matches_advertised_audio_and_video(self, run):
+        info = dict(width=1920, height=1080, audio=[1], video=0, cast=True, cast_audio=True, fps=60)
+        self.assertIn('CODECS="avc1.640029,mp4a.40.2"', t.master(info, "720"))
+        self.assertNotIn("mp4a", t.master(dict(info, cast_audio=False), "720"))
+        self.assertNotIn("CODECS", t.master(dict(info, cast=False), "720"))
+        for hardware in (False, True):
+            t.encode(("abc", 1, []), info, "0", 720, 6, hardware)
+            args = run.call_args.args[0]
+            for key, value in (("-level:v", "41"), ("-b:v", "2500k"), ("-profile:a", "aac_low"),
+                               ("-r", "30"), ("-output_ts_offset", "6")):
+                self.assertEqual(args[args.index(key) + 1], value)
+
     def test_fractional_final_segment(self):
         self.assertIn("#EXTINF:0.250000,\n720-2.ts\n#EXT-X-ENDLIST", t.playlist(12.25, 720))
         self.assertNotIn("720-2.ts", t.playlist(12, 720))

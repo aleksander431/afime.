@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import Resolver404, resolve, reverse
@@ -8,7 +9,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from . import mkv_player, player, transcoding
+from . import cast_reports, monitoring, mkv_player, player, transcoding
 from .models import CastStream
 
 
@@ -41,7 +42,9 @@ def start(request):
         info_hash=info_hash, file_index=index, file_name=name, content_type=content_type,
         audio=audio, external_audio=external, in_room=request.POST.get("room") == "1",
     )
+    cast_reports.begin(grant, quality)
     return JsonResponse({
+        "event": reverse("cast-event", args=[grant.pk]),
         "path": reverse("cast-media", args=[grant.pk, asset]),
         "type": mkv_player.PLAYLIST_TYPE if audio or quality else content_type,
         "stop": reverse("cast-stop", args=[grant.pk]),
@@ -74,23 +77,85 @@ def resume(request):
 @never_cache
 @login_required
 @require_POST
+def event(request, pk):
+    get_object_or_404(CastStream, pk=pk, owner=request.user, expires_at__gt=timezone.now())
+    quality = request.POST.get("quality")
+    result = request.POST.get("result")
+    if quality not in ("original", "auto", *map(str, transcoding.RATES)) or result not in (
+        "ready", "load_failed", "no_media_session", "other"
+    ):
+        return HttpResponse(status=400)
+    cast_reports.event(pk, "receiver", quality, result)
+    return HttpResponse(status=204)
+
+
+@never_cache
+@login_required
+@require_POST
 def stop(request, pk):
-    CastStream.objects.filter(pk=pk, owner=request.user).delete()
+    deleted, _ = CastStream.objects.filter(pk=pk, owner=request.user).delete()
+    mode = request.POST.get("failed")
+    if deleted and mode in ("auto", "original", *map(str, transcoding.RATES)):
+        prefix = f"cast:{pk}:{mode}:"
+        stages = ("segment", "playlist", "master", "head", "options")
+        keys = [prefix + stage for stage in stages]
+        results = cache.get_many(keys)
+        cache.delete_many(keys)
+        stage = next((s for s in stages if prefix + s in results), "none")
+        status = results.get(prefix + stage)
+        code = "cast_" + stage
+        if status == 0:
+            code = "cast_wait"
+        elif status and status >= 400:
+            code = "cast_http"
+        monitoring.record(code)
+        return JsonResponse({"detail": monitoring.CAST_MESSAGES[code], "stage": stage, "status": status})
     return HttpResponse(status=204)
 
 
 @never_cache
 @require_http_methods(["GET", "HEAD", "OPTIONS"])
 def media(request, pk, asset):
+    grant = get_object_or_404(CastStream, pk=pk, expires_at__gt=timezone.now(), owner__is_active=True)
+    mode = "quality" if asset.startswith("quality/") else "original"
+    quality = asset.split("/")[1] if mode == "quality" else mode
+    if quality not in ("original", "auto", *map(str, transcoding.RATES)):
+        raise Http404
+    if request.method != "GET":
+        stage = request.method.lower()
+    elif asset.endswith("master.m3u8"):
+        stage = "master"
+    else:
+        stage = "playlist" if asset.endswith(".m3u8") else "segment"
+    key = f"cast:{pk}:{quality}:{stage}"
+    try:
+        response = receiver_response(request, grant, asset, key)
+    except Http404:
+        cast_reports.event(pk, stage, quality, 404)
+        cache.set(key, 404, 120)
+        raise
+    except Exception:
+        cast_reports.event(pk, stage, quality, 500)
+        cache.set(key, 500, 120)
+        raise
+    if hasattr(response, "cast_encoder"):
+        cast_reports.event(pk, "encoder", quality, response.cast_encoder)
+    cast_reports.event(pk, stage, quality, response.status_code)
+    cache.set(key, response.status_code, 120)
+    return response
+
+
+def receiver_response(request, grant, asset, key):
+    pk = grant.pk
     # Cast receivers fetch without browser cookies. Keep CORS limited to this capability URL.
     if request.method == "OPTIONS":
         response = HttpResponse(status=204)
     else:
-        grant = get_object_or_404(CastStream, pk=pk, expires_at__gt=timezone.now(), owner__is_active=True)
+        cache.set(key, 0, 120)
         if asset.startswith("quality/"):
             response = transcoding.serve(
                 request, (grant.info_hash, grant.file_index, grant.external_audio),
-                grant.audio or "0", asset.removeprefix("quality/"), grant.pk.hex,
+                grant.audio or "0", asset.removeprefix("quality/"), grant.pk.hex, cast=True,
             )
         elif grant.audio:
             source = (grant.info_hash, grant.file_index, grant.pk.hex, grant.external_audio)

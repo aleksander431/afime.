@@ -1,4 +1,5 @@
 """Stateless, seekable HLS. Encode only requested segments, never the whole release."""
+from fractions import Fraction
 import io
 import json
 import math
@@ -15,18 +16,18 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 
-from . import monitoring
 from django.core.cache import cache
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from . import mkv_player, player
+from . import mkv_player, monitoring, player
 from .segment_pool import SegmentPool
 from .room_access import guest_media, protect_stream
 
 RATES = {360: 1000, 480: 2000, 720: 4000, 1080: 8000, 1440: 14000, 2160: 25000}
+CAST_RATES = {360: 800, 480: 1400, 720: 2500, 1080: 5000}
 SECONDS = 6
 DEVICE = "/dev/dri/renderD128"
 LIMIT = settings.TRANSCODE_LIMIT
@@ -54,7 +55,7 @@ def probe(info_hash, index):
     try:
         output = subprocess.check_output([
             "ffprobe", "-v", "error", *INPUT, "-show_entries",
-            "format=duration,bit_rate:stream=index,codec_type,width,height,pix_fmt,codec_name:stream_disposition=attached_pic",
+            "format=duration,bit_rate:stream=index,codec_type,width,height,pix_fmt,codec_name,avg_frame_rate:stream_disposition=attached_pic",
             "-of", "json", url(info_hash, index),
         ], timeout=22, stderr=subprocess.DEVNULL)
         raw = json.loads(output)
@@ -64,7 +65,11 @@ def probe(info_hash, index):
         duration = float(raw["format"]["duration"])
         if not video or not 0 < duration <= 86400:
             raise ValueError
-        result = dict(width=int(video["width"]), height=int(video["height"]), duration=duration,
+        try:
+            fps = Fraction(video.get("avg_frame_rate", "0"))
+        except (ValueError, ZeroDivisionError):
+            fps = 0
+        result = dict(fps=float(fps), width=int(video["width"]), height=int(video["height"]), duration=duration,
                       bitrate=int(raw["format"].get("bit_rate") or 0), video=video["index"],
                       decode=video.get("codec_name") in {"h264", "hevc", "vp9"}
                       and video.get("pix_fmt") in {"yuv420p", "yuv420p10le"}
@@ -103,6 +108,11 @@ def subtitle_lines(request, token, audio, info):
     return lines
 
 
+def cast_profile(info, height):
+    # Keep the advertised AVC level within its macroblock limit at 30 fps.
+    return info.get("cast") and height in CAST_RATES and output_width(info, height) <= 1920
+
+
 def master(info, quality, subtitles=()):
     lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-INDEPENDENT-SEGMENTS"]
     lines.extend(subtitles)
@@ -110,7 +120,12 @@ def master(info, quality, subtitles=()):
     for h in levels(info):
         if quality in ("auto", str(h)):
             width = output_width(info, h)
-            lines.extend([f"#EXT-X-STREAM-INF:BANDWIDTH={RATES[h]*1200 + 192000},RESOLUTION={width}x{h}{group}",
+            rate, codecs = RATES[h], ""
+            if cast_profile(info, h):
+                rate = CAST_RATES[h]
+                audio = ",mp4a.40.2" if info.get("cast_audio") else ""
+                codecs = f',CODECS="avc1.640029{audio}"'
+            lines.extend([f"#EXT-X-STREAM-INF:BANDWIDTH={rate*1200 + 192000},RESOLUTION={width}x{h}{group}{codecs}",
                           f"{h}.m3u8"])
     if len(lines) == 3 + len(subtitles):
         raise Http404
@@ -173,6 +188,15 @@ def encode(source, info, audio, height, start, hardware):
         args += ["-vf", f"scale={output_width(info, height)}:{height},format=yuv420p", "-c:v", "libx264",
                  "-preset", "veryfast", "-threads", "3"]
     rate = RATES[height]
+    if cast_profile(info, height):
+        rate = CAST_RATES[height]
+        if audio_map:
+            # Each independent AAC encoder inserts one 1024-sample priming frame.
+            args += ["-af", "aresample=48000,asetpts=PTS-STARTPTS+1024"]
+        if not 0 < info.get("fps", 0) <= 30:
+            args += ["-r", "30"]
+        args += ["-profile:v", "high", "-level:v", "41", "-g", "48",
+                 "-refs", "2", "-profile:a", "aac_low", "-mpegts_flags", "+resend_headers"]
     args += ["-b:v", f"{rate}k", "-maxrate", f"{rate}k", "-bufsize", f"{rate*2}k",
              "-bf", "0", "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k",
              "-output_ts_offset", str(start), "-muxdelay", "0", "-f", "mpegts", "pipe:1"]
@@ -206,11 +230,13 @@ def encode_segment(source, info, audio, height, start):
 
 def segment(source, info, audio, height, start, viewer):
     # The torrent identifies immutable contents, including external audio file indexes.
-    key = (settings.TORRSERVER_URL, source[0], source[1], audio, height, start, RATES[height], SECONDS)
+    key = (settings.TORRSERVER_URL, source[0], source[1], audio, height, start, RATES[height], SECONDS, bool(info.get("cast")))
     result = segments.get(key, lambda: encode_segment(source, info, audio, height, start))
     if result is None:
         monitoring.record("busy")
-        return HttpResponse(status=503, headers={"Retry-After": "3"})
+        response = HttpResponse(status=503, headers={"Retry-After": "3"})
+        response.cast_encoder = "busy"
+        return response
     data, hardware, speed = result
     duration = min(SECONDS, info["duration"] - start)
     viewer = sha256(viewer.encode()).digest()
@@ -221,7 +247,9 @@ def segment(source, info, audio, height, start, viewer):
                 del sessions[key]
         sessions[viewer] = dict(at=now, height=height, input=info["bitrate"], gpu=hardware,
                                 speed=speed, output=round(len(data)*8/duration))
-    return FileResponse(io.BytesIO(data), content_type="video/mp2t")
+    response = FileResponse(io.BytesIO(data), content_type="video/mp2t")
+    response.cast_encoder = "vaapi" if hardware else "cpu"
+    return response
 
 
 def metrics():
@@ -284,7 +312,7 @@ def media(request, kind, token, audio, asset):
     return serve(request, (info_hash, index, external), audio, asset, token, token if kind == "mkv" else None)
 
 
-def serve(request, source, audio, asset, viewer, mkv_token=None):
+def serve(request, source, audio, asset, viewer, mkv_token=None, *, cast=False):
     if not re.fullmatch(r"[0-9]{1,4}", audio) and not (
         re.fullmatch(r"mka-[0-9]+", audio) and any(t["id"] == audio for t in source[2])
     ):
@@ -297,6 +325,8 @@ def serve(request, source, audio, asset, viewer, mkv_token=None):
         if not shutil.which("ffmpeg"):
             raise FileNotFoundError
         info = probe(*source[:2])
+        if cast:
+            info = dict(info, cast=True, cast_audio=bool(info.get("audio") or audio.startswith("mka-")))
         if asset == "info":
             return JsonResponse({"levels": {h: RATES[h] for h in levels(info)}, "height": info["height"]})
         if root:
@@ -317,7 +347,9 @@ def serve(request, source, audio, asset, viewer, mkv_token=None):
         return HttpResponse(text, content_type=mkv_player.PLAYLIST_TYPE)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         monitoring.record("hls")
-        return HttpResponse("Не удалось подготовить видео. Выберите оригинал.", status=503)
+        response = HttpResponse("Не удалось подготовить видео. Выберите оригинал.", status=503)
+        response.cast_encoder = "error"
+        return response
 
 
 def gpu_busy():

@@ -455,3 +455,12 @@ class ServerSample(models.Model):
     gpu = models.PositiveSmallIntegerField(null=True)
     viewers = models.PositiveIntegerField()
     issues = models.JSONField(default=dict)
+
+
+class CastReport(models.Model):
+    # One-way correlation key. Never store a playable URL in diagnostics.
+    key = models.CharField(primary_key=True, max_length=64)
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+    audio = models.CharField(max_length=16)
+    quality = models.CharField(max_length=8)
+    steps = models.JSONField(default=list)

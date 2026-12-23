@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
-from . import integrations, media_services, monitoring, transcoding, viewing
+from . import cast_reports, integrations, media_services, monitoring, transcoding, viewing
 from .models import ServerSample, SyncState
 
 
@@ -34,7 +34,7 @@ class TrackerAdminSite(AdminSite):
             raise PermissionDenied
         now = timezone.now()
         rows = ServerSample.objects.filter(at__gte=now - timedelta(days=1)).order_by("at")
-        return JsonResponse({"now": now, "samples": list(rows.values()), "messages": monitoring.MESSAGES})
+        return JsonResponse({"casts": cast_reports.recent(), "now": now, "samples": list(rows.values()), "messages": monitoring.MESSAGES})
 
     @method_decorator(require_http_methods(["GET"]))
     def metrics(self, request):

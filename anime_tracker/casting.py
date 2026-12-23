@@ -12,6 +12,9 @@ from django.views.decorators.http import require_http_methods, require_POST
 from . import cast_reports, monitoring, mkv_player, player, transcoding
 from .models import CastStream
 
+CAST_LEVELS = {"auto", *map(str, transcoding.RATES), *(f"low{h}" for h in transcoding.CAST_LOW_RATES)}
+REPORT_LEVELS = CAST_LEVELS | {"original"}
+
 
 @never_cache
 @login_required
@@ -67,11 +70,11 @@ def resume(request):
         CastStream, pk=match.kwargs["pk"], owner=request.user, expires_at__gt=timezone.now(),
         info_hash=info_hash, file_index=index, in_room=request.POST.get("room") == "1",
     )
-    valid = {f"quality/{q}/master.m3u8" for q in ("auto", *transcoding.RATES)}
+    valid = {f"quality/{q}/master.m3u8" for q in CAST_LEVELS}
     valid.add("master.m3u8" if grant.audio else "video")
     if match.kwargs["asset"] not in valid:
         raise Http404
-    return JsonResponse({"stop": reverse("cast-stop", args=[grant.pk])})
+    return JsonResponse({"stop": reverse("cast-stop", args=[grant.pk]), "path": request.POST["path"]})
 
 
 @never_cache
@@ -81,7 +84,7 @@ def event(request, pk):
     get_object_or_404(CastStream, pk=pk, owner=request.user, expires_at__gt=timezone.now())
     quality = request.POST.get("quality")
     result = request.POST.get("result")
-    if quality not in ("original", "auto", *map(str, transcoding.RATES)) or result not in (
+    if quality not in REPORT_LEVELS or result not in (
         "ready", "load_failed", "no_media_session", "other"
     ):
         return HttpResponse(status=400)
@@ -95,7 +98,7 @@ def event(request, pk):
 def stop(request, pk):
     deleted, _ = CastStream.objects.filter(pk=pk, owner=request.user).delete()
     mode = request.POST.get("failed")
-    if deleted and mode in ("auto", "original", *map(str, transcoding.RATES)):
+    if deleted and mode in REPORT_LEVELS:
         prefix = f"cast:{pk}:{mode}:"
         stages = ("segment", "playlist", "master", "head", "options")
         keys = [prefix + stage for stage in stages]
@@ -119,7 +122,7 @@ def media(request, pk, asset):
     grant = get_object_or_404(CastStream, pk=pk, expires_at__gt=timezone.now(), owner__is_active=True)
     mode = "quality" if asset.startswith("quality/") else "original"
     quality = asset.split("/")[1] if mode == "quality" else mode
-    if quality not in ("original", "auto", *map(str, transcoding.RATES)):
+    if quality not in REPORT_LEVELS:
         raise Http404
     if request.method != "GET":
         stage = request.method.lower()

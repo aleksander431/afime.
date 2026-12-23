@@ -60,6 +60,22 @@ class QualityTests(SimpleTestCase):
                                ("-r", "30"), ("-output_ts_offset", "6")):
                 self.assertEqual(args[args.index(key) + 1], value)
 
+    @patch("anime_tracker.transcoding.subprocess.check_output", return_value=b"ts")
+    def test_cast_retry_preserves_resolution_and_reduces_bitrate(self, run):
+        info = dict(width=3840, height=2160, video=0, audio=[1], cast=True, cast_audio=True)
+        for height in (1080, 1440, 2160):
+            low = dict(info, cast_low=True)
+            rate = t.video_rate(low, height)
+            self.assertLess(rate, t.video_rate(info, height))
+            master = t.master(low, str(height))
+            self.assertIn(f"BANDWIDTH={rate * 1200 + 192000}", master)
+            self.assertIn(f"{height}.m3u8", master)
+            self.assertNotIn("720.m3u8", master)
+            t.encode(("abc", 1, []), low, "0", height, 0, False)
+            args = run.call_args.args[0]
+            self.assertEqual(args[args.index("-b:v") + 1], f"{rate}k")
+            self.assertIn(f":{height},", args[args.index("-vf") + 1])
+
     def test_fractional_final_segment(self):
         self.assertIn("#EXTINF:0.250000,\n720-2.ts\n#EXT-X-ENDLIST", t.playlist(12.25, 720))
         self.assertNotIn("720-2.ts", t.playlist(12, 720))

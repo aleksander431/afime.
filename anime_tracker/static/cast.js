@@ -146,7 +146,9 @@
     video.pause();
     theater.setAttribute("data-casting", "");
     status.querySelector("span").textContent = "Трансляция · " + session.getCastDevice().friendlyName;
-    if (link.height) status.querySelector("span").textContent += " · H.264 " + link.height + "p";
+    const level = link.path?.match(/\/quality\/(low)?(\d+)\//);
+    if (level) status.querySelector("span").textContent += " · H.264 " + level[2] + "p" +
+      (level[1] ? " · сниженный битрейт" : "");
     status.hidden = false;
     button.setAttribute("data-active", "");
     button.title = "Остановить трансляцию";
@@ -209,6 +211,8 @@
       const code = await target.loadMedia(request);
       if (code) throw code;
       // Cold HLS starts can outlast the initial MEDIA_SESSION event.
+      const height = Number(link.path.match(/\/quality\/(?:low)?(\d+)\//)?.[1]);
+      const timeout = height >= 1080 ? 30000 : 15000;
       const started = performance.now();
       let notified = false;
       while (true) {
@@ -218,7 +222,7 @@
         if (active) return active;
         if (candidates.some(item => item.idleReason === "ERROR")) throw new Error("load_failed");
         const elapsed = performance.now() - started;
-        if (elapsed >= 15000) break;
+        if (elapsed >= timeout) break;
         if (!notified && elapsed >= 3000) {
           player.message("Ждём подтверждения воспроизведения от телевизора…");
           notified = true;
@@ -291,26 +295,35 @@
       try {
         await attemptLoad(selected || "original", originalMkv);
       } catch (error) {
-        if ((!originalMkv && selected !== "auto" && !(Number(selected) > 720)) ||
-            cancelled(error) || signal.aborted || context.getCurrentSession() !== session) throw error;
-        failure = "afime не смог подготовить совместимый поток H.264.";
-        const probe = await fetch(theater.querySelector("[data-quality-url]").dataset.qualityUrl, {signal});
-        if (!probe.ok) throw new Error("HTTP " + probe.status);
-        const {levels} = await probe.json();
-        const top = Math.max(...Object.keys(levels).map(Number).filter(h => h <= 1080));
-        const heights = originalMkv && Number.isFinite(top) ? [top] : [];
-        if (levels[720] && !heights.includes(720)) heights.push(720);
-        if (!heights.length) throw error;
-        for (const height of heights) {
-          player.message("Подготавливаем H.264 · " + height + "p…");
-          pending.path = root + "quality/" + height + "/master.m3u8";
-          pending.height = height;
-          failure = "Не удалось запустить H.264 " + height + "p на телевизоре.";
+        if (cancelled(error) || signal.aborted || context.getCurrentSession() !== session) throw error;
+        const retries = [];
+        if (originalMkv || selected === "auto") {
+          failure = "afime не смог подготовить совместимый поток H.264.";
+          const probe = await fetch(theater.querySelector("[data-quality-url]").dataset.qualityUrl, {signal});
+          if (!probe.ok) throw new Error("HTTP " + probe.status);
+          const {levels} = await probe.json();
+          const highest = Math.max(...Object.keys(levels).map(Number));
+          if (originalMkv && Number.isFinite(highest)) {
+            retries.push(String(highest));
+            if (highest > 720) retries.push("low" + highest);
+          } else if (selected === "auto" && levels[720]) {
+            retries.push("720");
+          }
+        } else if (Number(selected) > 720) {
+          retries.push("low" + selected);
+        }
+        if (!retries.length) throw error;
+        for (const quality of retries) {
+          const height = quality.replace(/^low/, "");
+          player.message("Подготавливаем H.264 · " + height + "p" +
+            (quality.startsWith("low") ? " со сниженным битрейтом…" : "…"));
+          pending.path = root + "quality/" + quality + "/master.m3u8";
+          failure = "Не удалось запустить H.264 " + height + "p. Попробуйте режим «Авто».";
           try {
-            await attemptLoad(String(height), false);
+            await attemptLoad(quality, false);
             break;
           } catch (retryError) {
-            if (height === heights.at(-1) || cancelled(retryError) || signal.aborted ||
+            if (quality === retries.at(-1) || cancelled(retryError) || signal.aborted ||
                 context.getCurrentSession() !== session) throw retryError;
           }
         }
@@ -326,7 +339,7 @@
         player.castSession = null;
         const code = typeof error === "string" ? error : error?.code || error?.message;
         if (code === "no_media_session") {
-          failure = "Телевизор не подтвердил запуск за 15 секунд. Повторите подключение к Google Cast.";
+          failure = "Телевизор не подтвердил запуск. Попробуйте режим «Авто».";
         }
         if (code === "disconnected") failure = "Соединение с телевизором прервано.";
         const safe = /^(?:[a-z_]{3,35}|HTTP \d{3})$/.test(code || "");

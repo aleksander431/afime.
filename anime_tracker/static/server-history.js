@@ -67,14 +67,17 @@
       head:"Заголовки", options:"Запрос OPTIONS", receiver:"Приёмник"};
     const results = {vaapi:"VAAPI", cpu:"CPU", busy:"Нет свободных слотов", error:"Ошибка подготовки потока", ready:"Запуск подтверждён", load_failed:"Ошибка загрузки",
       no_media_session:"Нет подтверждения", other:"Запуск прерван"};
-    const quality = q => q === "original" ? "Оригинал" : q === "auto" ? "Авто" : q + "p";
+    const quality = q => q === "original" ? "Оригинал" : q === "auto" ? "Авто" :
+      q.startsWith("low") ? q.slice(3) + "p (сниженный битрейт)" : q + "p";
     const items = rows.map(row => {
       const box = document.createElement("details");
       box.dataset.time = row.at;
       box.open = opened === row.at;
       const title = document.createElement("summary");
       const last = row.steps.filter(s => s.stage === "receiver").at(-1);
-      title.textContent = new Date(row.at).toLocaleString("ru") + " · " + quality(row.quality) +
+      const started = last?.status === "ready" && last.quality !== row.quality
+        ? " → " + quality(last.quality) : "";
+      title.textContent = new Date(row.at).toLocaleString("ru") + " · " + quality(row.quality) + started +
         " · Аудио " + (row.audio.startsWith("mka-") ? row.audio : Number(row.audio) + 1) +
         " · " + (results[last?.status] || "Нет подтверждения запуска");
       const lines = row.steps.map(s => new Date(s.at).toLocaleTimeString("ru") + " · " +

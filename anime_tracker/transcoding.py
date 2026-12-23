@@ -28,6 +28,7 @@ from .room_access import guest_media, protect_stream
 
 RATES = {360: 1000, 480: 2000, 720: 4000, 1080: 8000, 1440: 14000, 2160: 25000}
 CAST_RATES = {360: 800, 480: 1400, 720: 2500, 1080: 5000}
+CAST_LOW_RATES = {1080: 2500, 1440: 5000, 2160: 9000}
 SECONDS = 6
 DEVICE = "/dev/dri/renderD128"
 LIMIT = settings.TRANSCODE_LIMIT
@@ -108,6 +109,12 @@ def subtitle_lines(request, token, audio, info):
     return lines
 
 
+def video_rate(info, height):
+    if info.get("cast_low"):
+        return CAST_LOW_RATES[height]
+    return CAST_RATES[height] if cast_profile(info, height) else RATES[height]
+
+
 def cast_profile(info, height):
     # Keep the advertised AVC level within its macroblock limit at 30 fps.
     return info.get("cast") and height in CAST_RATES and output_width(info, height) <= 1920
@@ -120,9 +127,8 @@ def master(info, quality, subtitles=()):
     for h in levels(info):
         if quality in ("auto", str(h)):
             width = output_width(info, h)
-            rate, codecs = RATES[h], ""
+            rate, codecs = video_rate(info, h), ""
             if cast_profile(info, h):
-                rate = CAST_RATES[h]
                 audio = ",mp4a.40.2" if info.get("cast_audio") else ""
                 codecs = f',CODECS="avc1.640029{audio}"'
             lines.extend([f"#EXT-X-STREAM-INF:BANDWIDTH={rate*1200 + 192000},RESOLUTION={width}x{h}{group}{codecs}",
@@ -187,9 +193,8 @@ def encode(source, info, audio, height, start, hardware):
     else:
         args += ["-vf", f"scale={output_width(info, height)}:{height},format=yuv420p", "-c:v", "libx264",
                  "-preset", "veryfast", "-threads", "3"]
-    rate = RATES[height]
+    rate = video_rate(info, height)
     if cast_profile(info, height):
-        rate = CAST_RATES[height]
         if audio_map:
             # Each independent AAC encoder inserts one 1024-sample priming frame.
             args += ["-af", "aresample=48000,asetpts=PTS-STARTPTS+1024"]
@@ -230,7 +235,7 @@ def encode_segment(source, info, audio, height, start):
 
 def segment(source, info, audio, height, start, viewer):
     # The torrent identifies immutable contents, including external audio file indexes.
-    key = (settings.TORRSERVER_URL, source[0], source[1], audio, height, start, RATES[height], SECONDS, bool(info.get("cast")))
+    key = (settings.TORRSERVER_URL, source[0], source[1], audio, height, start, video_rate(info, height), SECONDS, bool(info.get("cast")))
     result = segments.get(key, lambda: encode_segment(source, info, audio, height, start))
     if result is None:
         monitoring.record("busy")
@@ -317,6 +322,11 @@ def serve(request, source, audio, asset, viewer, mkv_token=None, *, cast=False):
         re.fullmatch(r"mka-[0-9]+", audio) and any(t["id"] == audio for t in source[2])
     ):
         raise Http404
+    low = cast and asset.startswith("low")
+    if low:
+        asset = asset[3:]
+        if asset.partition("/")[0] not in map(str, CAST_LOW_RATES):
+            raise Http404
     match = re.fullmatch(r"(auto|[0-9]{3,4})/([0-9]{3,4})(?:\.m3u8|-([0-9]{1,5})\.ts)", asset)
     root = re.fullmatch(r"(auto|[0-9]{3,4})/master\.m3u8", asset)
     if not (match or root or asset == "info"):
@@ -326,7 +336,7 @@ def serve(request, source, audio, asset, viewer, mkv_token=None, *, cast=False):
             raise FileNotFoundError
         info = probe(*source[:2])
         if cast:
-            info = dict(info, cast=True, cast_audio=bool(info.get("audio") or audio.startswith("mka-")))
+            info = dict(info, cast=True, cast_low=low, cast_audio=bool(info.get("audio") or audio.startswith("mka-")))
         if asset == "info":
             return JsonResponse({"levels": {h: RATES[h] for h in levels(info)}, "height": info["height"]})
         if root:

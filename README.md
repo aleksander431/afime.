@@ -2,9 +2,9 @@
 
 afime — трекер аниме и плеер для нескольких пользователей на домашнем сервере. Shikimori поставляет каталог и расписание, JacRed и Knaben находят раздачи, а TorrServer передаёт видео. У каждого аккаунта свои списки, оценки, закладки, уведомления и прогресс просмотра. Для совместного просмотра есть общая комната. Приложение работает на Django и PostgreSQL и запускается через Docker Compose.
 
-**[afime 0.8.2](https://github.com/aleksander431/afime./releases/tag/v0.8.2)** · [Установщик Ubuntu](https://github.com/aleksander431/afime./releases/download/v0.8.2/afime-ubuntu.run) · [SHA-256](https://github.com/aleksander431/afime./releases/download/v0.8.2/afime-ubuntu.run.sha256)
+**[afime 0.8.3](https://github.com/aleksander431/afime./releases/tag/v0.8.3)** · [Установщик Ubuntu](https://github.com/aleksander431/afime./releases/download/v0.8.3/afime-ubuntu.run) · [SHA-256](https://github.com/aleksander431/afime./releases/download/v0.8.3/afime-ubuntu.run.sha256)
 
-В версии 0.8.2 суперпользователь может управлять сессией RuTracker и проверять поиск в админке Full и Lite. [Как настроить сессию](#поиск-на-rutracker).
+В версии 0.8.3 обновлена сборка JacRed. В админке можно [приостанавливать задания по трекерам](#обновление-свежих-раздач-по-расписанию), смотреть статистику и проверять свежесть индекса RuTracker.
 
 [Скриншоты](#скриншоты) · [Установка на Ubuntu](#установка-на-ubuntu) · [Запуск из исходников](#запуск-в-docker) · [Обновление](#обновление-на-ubuntu) · [Просмотр](#просмотр) · [Настройка JacRed](#подготовка-поиска-jacred)
 
@@ -125,7 +125,7 @@ JacRed доступен на [127.0.0.1:9117](http://127.0.0.1:9117/). Если 
 
 ## Обновление на Ubuntu
 
-**Если у тебя 0.6.0 или 0.7.0**, сначала [замени скрипты](#переход-со-старого-скрипта-обновления), чтобы получить исправление для VAAPI. Для последующих обновлений выполни команду ниже. Без аргумента скрипт берёт последний опубликованный релиз. Чтобы установить конкретную версию, передай тег, например `bash scripts/update-ubuntu.sh v0.8.2`.
+**Если у тебя 0.6.0 или 0.7.0**, сначала [замени скрипты](#переход-со-старого-скрипта-обновления), чтобы получить исправление для VAAPI. Для последующих обновлений выполни команду ниже. Без аргумента скрипт берёт последний опубликованный релиз. Чтобы установить конкретную версию, передай тег, например `bash scripts/update-ubuntu.sh v0.8.3`.
 
 ```bash
 cd ~/afime
@@ -148,7 +148,7 @@ bash scripts/update-ubuntu.sh
   cd ~/afime
   umask 077
   test -f .env
-  tag=v0.8.2
+  tag=v0.8.3
   mkdir -p scripts
   tmp=$(mktemp -d)
   gh release download "$tag" --repo aleksander431/afime. --archive=tar.gz --output "$tmp/source.tar.gz"
@@ -411,7 +411,7 @@ docker compose --profile rutracker logs --timestamps --tail 20 rutracker-refresh
 Если сервер установлен через GitHub Releases, смотри журнал через Compose-файл установленной версии. Подставь её тег и имя своего проекта Compose.
 
 ```bash
-docker compose --env-file .env -f releases/v0.8.2/compose.yaml -p afime \
+docker compose --env-file .env -f releases/v0.8.3/compose.yaml -p afime \
   --profile rutracker logs --tail 30 --timestamps rutracker-refresh
 ```
 

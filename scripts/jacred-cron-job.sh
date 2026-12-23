@@ -10,6 +10,9 @@ case "$path" in
     /cron/*)
         tracker=${path#/cron/}
         tracker=${tracker%%/*}
+        if [ -f "/control/$tracker.paused" ]; then
+            exit 0
+        fi
         if ! trackers=$(curl -fsS --max-time 10 -H "X-Api-Key: ${JACRED_API_KEY:-}" "$jacred/api/v1.0/trackers"); then
             printf 'JacRed: could not check active trackers for %s\n' "$job" >&2
             exit 1
@@ -20,4 +23,6 @@ case "$path" in
         ;;
 esac
 
-exec /opt/jacred/Data/run-job.sh "$job" "$jacred$path" "$timeout"
+if [ -n "${tracker:-}" ] && [ -f "/control/$tracker.paused" ]; then exit 0; fi
+/opt/jacred/Data/run-job.sh "$job" "$jacred$path" "$timeout"
+if [ -n "${tracker:-}" ]; then touch "/reports/$tracker.completed"; fi

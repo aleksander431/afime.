@@ -2,12 +2,12 @@
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS jacred-source
 RUN apk add --no-cache bash git
 WORKDIR /src
-ADD --keep-git-dir=true https://github.com/jacred-fdb/jacred.git#59b87a286dc433792b0c9cd9ed64cd79e94f0c5e /src
+ADD --keep-git-dir=true https://github.com/jacred-fdb/jacred.git#f79acac55b691d66255945ed2b71749ecba98248 /src
 
 FROM jacred-source AS build
 ARG TARGETARCH
 COPY scripts/jacred-rutracker-1391.patch /tmp/jacred-rutracker-1391.patch
-RUN git apply /tmp/jacred-rutracker-1391.patch
+RUN git apply --check /tmp/jacred-rutracker-1391.patch && git apply /tmp/jacred-rutracker-1391.patch
 RUN set -eu; \
     case "$TARGETARCH" in \
         amd64) rid=linux-musl-x64 ;; \
@@ -43,7 +43,9 @@ RUN sed -i 's/\r$//' /opt/afime/jacred-cron-job \
       /opt/jacred/Data/upstream.crontab > /etc/crontabs/root \
     && printf '%s\n' '5 7 * * * /opt/afime/jacred-cron-job baibako-parse /cron/baibako/parse 900' >> /etc/crontabs/root \
     && chmod 600 /etc/crontabs/root
-CMD ["crond", "-f", "-l", "8", "-L", "/dev/stdout", "-c", "/etc/crontabs"]
+COPY --chmod=755 scripts/jacred-schedule.sh /opt/afime/schedule
+RUN sed -i 's/\r$//' /opt/afime/schedule
+CMD ["/opt/afime/schedule", "crond", "-f", "-l", "8", "-L", "/dev/stdout", "-c", "/etc/crontabs"]
 
 FROM ghcr.io/jacred-fdb/jacred@sha256:459de2c56b1d258387acd46b2c0c19ed0b8156bcf38c304e8d074c6f5007dede
 COPY --from=build --chown=1000:1000 --chmod=550 /dist/JacRed /app/JacRed

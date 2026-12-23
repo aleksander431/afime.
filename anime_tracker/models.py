@@ -427,6 +427,7 @@ class IntegrationCheck(models.Model):
     detail = models.CharField(max_length=255, blank=True)
     indexer_count = models.PositiveIntegerField(null=True)
     indexed_tracker_count = models.PositiveIntegerField(null=True)
+    tracker_counts = models.JSONField(default=dict, blank=True)
 
 
 class RoomInvitation(models.Model):

@@ -3,8 +3,9 @@ import logging
 import os
 from http.client import HTTPException
 from signal import SIGINT, SIGTERM, signal
-from threading import Event, Thread
-from time import monotonic
+from pathlib import Path
+from threading import Event
+from time import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -37,25 +38,35 @@ def error_label(error):
     return label
 
 
+PAUSE = Path("/control/rutracker.paused")
+REPORT = Path("/reports/rutracker.json")
+PARSE_TIMEOUT = 1500  # JacRed may spend four 300-second waits on one forum.
+
+
+def paused(stopping):
+    return stopping.is_set() or PAUSE.exists()
+
+
 def refresh(stopping):
     refreshed = 0
     for forum in ANIME_FORUMS:
-        if stopping.is_set():
+        if paused(stopping):
             return False
         query = urlencode({"page": 0, "cat": forum, "maxTopics": TOPICS_PER_FORUM})
         try:
-            result = request(f"/cron/rutracker/parse?{query}", timeout=300)
+            result = request(f"/cron/rutracker/parse?{query}", timeout=PARSE_TIMEOUT)
         except (OSError, HTTPException) as error:
             logger.warning("Ошибка обновления раздела %s (%s)", forum, error_label(error))
-            continue
+            return False
         if result == "work":
             logger.info("JacRed уже обновляет RuTracker. Ждём следующего запуска")
-            break
+            return False
         if result == f"{forum} - 0 - True":
             refreshed += 1
             logger.info("Раздел %s проверен", forum)
         else:
             logger.warning("JacRed не подтвердил обновление раздела %s", forum)
+            return False
 
     if not refreshed or stopping.is_set():
         return False
@@ -85,11 +96,14 @@ def queue_archive_refresh(stopping):
             logger.warning("JacRed отложил обновление карты разделов RuTracker")
             return False
 
-    while not stopping.is_set():
+    deadline = time() + 1860
+    while not paused(stopping):
+        if time() >= deadline:
+            return False
         if "UpdateTasksParse" not in archive_jobs():
             break
         stopping.wait(10)
-    if stopping.is_set():
+    if paused(stopping):
         return False
 
     result = request(f"/cron/rutracker/ParseAllTask?{ANIME_FORUM_QUERY}", timeout=30)
@@ -100,14 +114,46 @@ def queue_archive_refresh(stopping):
     return True
 
 
-def archive_schedule(stopping, interval):
-    while not stopping.is_set():
+def publish(state, phase, **changes):
+    state.update(changes, phase=phase, updated=int(time()))
+    tmp = REPORT.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state), encoding="utf8")
+    tmp.replace(REPORT)
+
+
+def run_cycle(stopping, state, interval, archive_interval):
+    if paused(stopping):
+        publish(state, "paused")
+        return
+    if state.get("next", 0) > time():
+        return
+    publish(state, "checking")
+    try:
+        if archive_jobs() & {"ParseAllTask", "UpdateTasksParse"}:
+            publish(state, "busy", next=int(time()) + 300)
+            return
+        ok = refresh(stopping)
+    except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
+        logger.warning("Ошибка проверки JacRed (%s)", error_label(error))
+        ok = False
+    if paused(stopping):
+        publish(state, "paused")
+        return
+    now = int(time())
+    if not ok:
+        failures = state.get("failures", 0) + 1
+        delay = 900 * 2 ** min(failures - 1, 2)
+        publish(state, "failed", failures=failures, next=now + delay)
+        logger.warning("Обновление не подтверждено. Повтор через %s сек.", delay)
+        return
+    publish(state, "ok", success=now, failures=0, next=now + interval)
+    # Do not start expensive archive tasks while the latest listings are unavailable.
+    if state.get("archive_due", 0) <= now and not paused(stopping):
         try:
-            queued = queue_archive_refresh(stopping)
+            if queue_archive_refresh(stopping):
+                publish(state, "ok", archive_due=int(time()) + archive_interval)
         except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
             logger.warning("Ошибка запуска полного обхода RuTracker (%s)", error_label(error))
-            queued = False
-        stopping.wait(interval if queued else min(interval, 300))
 
 
 def main():
@@ -121,18 +167,19 @@ def main():
     stopping = Event()
     for signum in (SIGINT, SIGTERM):
         signal(signum, lambda *_: stopping.set())
-    Thread(target=archive_schedule, args=(stopping, archive_interval), daemon=True).start()
-
+    try:
+        state = json.loads(REPORT.read_text(encoding="utf8"))
+    except (FileNotFoundError, ValueError):
+        state = {}
     while not stopping.is_set():
-        started = monotonic()
-        logger.info("Начато обновление RuTracker")
-        if refresh(stopping):
-            delay = max(0, interval - (monotonic() - started))
+        if paused(stopping):
+            if state.get("phase") != "paused":
+                publish(state, "paused")
         else:
-            delay = min(interval, 300)
-        if not stopping.is_set():
-            logger.info("До следующего запуска %s сек.", round(delay))
-            stopping.wait(delay)
+            if state.get("phase") == "paused":
+                state["next"] = 0
+            run_cycle(stopping, state, interval, archive_interval)
+        stopping.wait(15)
 
 
 if __name__ == "__main__":

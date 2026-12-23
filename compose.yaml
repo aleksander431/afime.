@@ -50,6 +50,8 @@ services:
     <<: *app
     volumes:
       - tracker_secrets:/home/app/.afime
+      - refresh_control:/control
+      - refresh_reports:/reports:ro
     restart: unless-stopped
     depends_on:
       migrate:
@@ -93,6 +95,9 @@ services:
       target: refresh
     restart: unless-stopped
     init: true
+    volumes:
+      - refresh_control:/control:ro
+      - refresh_reports:/reports
     environment:
       JACRED_API_KEY: ${JACRED_API_KEY:-}
     depends_on:
@@ -117,6 +122,8 @@ services:
       RUTRACKER_REFRESH_INTERVAL_SECONDS: ${RUTRACKER_REFRESH_INTERVAL_SECONDS:-3600}
       RUTRACKER_ARCHIVE_REFRESH_INTERVAL_SECONDS: ${RUTRACKER_ARCHIVE_REFRESH_INTERVAL_SECONDS:-86400}
     volumes:
+      - refresh_control:/control:ro
+      - refresh_reports:/reports
       - ./scripts/rutracker_refresh.py:/opt/afime/rutracker_refresh.py:ro
     depends_on:
       jacred:
@@ -134,6 +141,8 @@ services:
 
 volumes:
   tracker_secrets:
+  refresh_control:
+  refresh_reports:
   postgres_data:
   jacred_config:
   jacred_data:

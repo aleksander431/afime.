@@ -61,6 +61,7 @@ class Probe:
     detail: str = ""
     indexer_count: int | None = None
     indexed_tracker_count: int | None = None
+    tracker_counts: dict | None = None
 
 
 class UnexpectedReply(Exception):
@@ -135,6 +136,7 @@ def check_jacred(endpoint):
         detail="" if populated else "Локальный индекс пуст. Запустите импорт в JacRed.",
         indexer_count=indexer_count,
         indexed_tracker_count=len(populated),
+        tracker_counts={row["trackerName"].lower(): row["alltorrents"] for row in trackers if row["trackerName"]},
     )
 
 
@@ -224,6 +226,7 @@ def check_integrations():
             checked_at = timezone.now()
             if record.configuration != endpoint.configuration:
                 record.last_success_at = None
+                record.tracker_counts = {}
             if result.status == Status.CONNECTED:
                 record.last_success_at = checked_at
             record.configuration = endpoint.configuration
@@ -232,4 +235,6 @@ def check_integrations():
             record.detail = result.detail
             record.indexer_count = result.indexer_count
             record.indexed_tracker_count = result.indexed_tracker_count
+            if result.tracker_counts is not None:
+                record.tracker_counts = result.tracker_counts
             record.save()

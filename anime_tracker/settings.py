@@ -13,6 +13,8 @@ AFIME_MODE = os.environ.get("AFIME_MODE", "full")
 if AFIME_MODE not in ("full", "lite"):
     raise ImproperlyConfigured("AFIME_MODE must be full or lite")
 LITE = AFIME_MODE == "lite"
+REFRESH_CONTROL = Path("/control")
+REFRESH_REPORTS = Path("/reports")
 RUTRACKER_SOLVER = os.environ.get("AFIME_FLARESOLVERR") == "1"
 RUTRACKER_SESSION_FILE = Path.home() / ".afime" / "bb_session"
 RUTRACKER_SESSION = os.environ.get("RUTRACKER_SESSION", "")

@@ -54,6 +54,40 @@
         {% endif %}
       </div>
     {% endif %}
+    {% if schedule %}
+      <h2 id="schedule">Фоновое обновление JacRed</h2>
+      <p>Количество раздач обновляется кнопкой «Проверить подключения». Пауза блокирует новые задания afime. Запущенные задачи продолжаются, поиск и сохранённые раздачи остаются доступны.</p>
+      <div style="overflow-x:auto"><table style="width:100%">
+        <thead><tr><th>Трекер</th><th>Раздачи</th><th>Последнее выполнение</th><th>Расписание</th></tr></thead>
+        <tbody>
+          {% for item in schedule %}
+            <tr>
+              <th>{{ item.name }}</th>
+              <td>{{ item.count|default_if_none:"—" }}</td>
+              <td>
+                {{ item.completed|date:"d.m.Y H:i T"|default:"—" }}
+                {% if item.stale %}<strong style="color:var(--error-fg)">Больше суток без подтверждения</strong>{% endif %}
+                {% if item.phase and not item.paused %}<br>{{ item.phase }}
+                  {% if item.failures %} · ошибок подряд {{ item.failures }}{% endif %}
+                  {% if item.retry %}<br>Следующая проверка {{ item.retry|date:"d.m.Y H:i T" }}{% endif %}
+                {% endif %}
+              </td>
+              <td>
+                {% if not item.scheduled %}Вне расписания afime
+                {% elif user.is_superuser %}
+                  <form method="post" action="{% url 'admin:tracker-schedule' %}">
+                    {% csrf_token %}<input type="hidden" name="tracker" value="{{ item.name }}">
+                    {% if item.paused %}Пауза <button class="button" name="action" value="resume">Возобновить</button>
+                    {% else %}<button class="button" name="action" value="pause">Приостановить</button>{% endif %}
+                  </form>
+                {% elif item.paused %}Пауза{% else %}Включено{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+      <p class="help">Для RuTracker указана последняя успешная проверка шести разделов с сохранением индекса. Для остальных — завершение команды по расписанию, без подтверждения новых раздач.</p>
+    {% endif %}
     <h2>Google Cast · последние 24 часа</h2>
     <div data-cast-reports>Загрузка…</div>
     <h2>История нагрузки</h2>

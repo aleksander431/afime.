@@ -183,6 +183,7 @@ class IntegrationTests(TestCase):
             self.assertEqual(row.last_success_at, row.checked_at)
         jacred = rows["jacred"]
         self.assertEqual((jacred.indexer_count, jacred.indexed_tracker_count), (2, 1))
+        self.assertEqual(jacred.tracker_counts, {"rutracker": 12, "anidub": 0})
         response = self.client.get(self.url)
         self.assertContains(response, "Подключено", count=3)
         self.assertNotContains(response, KEY)

@@ -17,7 +17,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
 from . import cast_reports, integrations, media_services, monitoring, transcoding, viewing
-from . import rutracker_search, tracker_session
+from . import refresh_admin, rutracker_search, tracker_session
 from .models import ServerSample, SyncState
 
 
@@ -32,6 +32,7 @@ class TrackerAdminSite(AdminSite):
 
     def get_urls(self):
         return [
+            path("integrations/schedule/", self.admin_view(self.schedule), name="tracker-schedule"),
             path("integrations/rutracker/", self.admin_view(self.tracker), name="tracker-session"),
             path("integrations/history/", self.admin_view(self.history), name="server-history"),
             path("integrations/metrics/", self.admin_view(self.metrics), name="server-metrics"),
@@ -66,6 +67,24 @@ class TrackerAdminSite(AdminSite):
                 pass
             cache.set("afime-server-metrics", data, 5)
         return JsonResponse({**data, "watching": viewing.active()})
+
+    @method_decorator(require_http_methods(["POST"]))
+    def schedule(self, request):
+        if not request.user.is_superuser or (settings.LITE and not settings.LITE_SEARCH):
+            raise PermissionDenied
+        name = request.POST.get("tracker")
+        action = request.POST.get("action")
+        if name not in refresh_admin.snapshot()[0] or action not in ("pause", "resume"):
+            raise PermissionDenied
+        flag = settings.REFRESH_CONTROL / (name + ".paused")
+        try:
+            if action == "pause":
+                flag.touch()
+            else:
+                flag.unlink(missing_ok=True)
+        except OSError:
+            messages.error(request, "Не удалось изменить расписание. Проверьте том refresh_control.")
+        return redirect(reverse("admin:integrations") + "#schedule")
 
     @method_decorator(require_http_methods(["POST"]))
     @method_decorator(sensitive_post_parameters())
@@ -105,10 +124,12 @@ class TrackerAdminSite(AdminSite):
             disk = disk_usage(".")
         except OSError:
             disk = None
+        rows = integrations.snapshots()
         return TemplateResponse(request, "admin/integrations.html", {
             **self.each_context(request),
             "title": "Интеграции",
             "disk": disk,
             "sync_states": [] if settings.LITE else SyncState.objects.order_by("name"),
-            "rows": integrations.snapshots(),
+            "rows": rows,
+            "schedule": refresh_admin.dashboard(rows),
         })

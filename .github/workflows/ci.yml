@@ -38,6 +38,27 @@ jobs:
           [[ $("${lite[@]}" "${solver[@]}" config --services | sort | xargs) == "db flaresolverr migrate torrserver web" ]]
           docker compose -f compose.yaml "${solver[@]}" config --quiet
 
+  jacred:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build patched JacRed and check the afime schedule
+        run: |
+          docker build -f jacred.Dockerfile --target refresh -t afime-schedule .
+          docker run --rm --network none afime-schedule sh -ec '
+            grep -q "knaben-parse " /etc/crontabs/root
+            grep -q "baibako-parse " /etc/crontabs/root
+            ! grep -q "rutracker-" /etc/crontabs/root
+            mkdir /reports /control
+            /opt/afime/schedule true
+            grep -qx baibako /reports/schedule
+            grep -qx knaben /reports/schedule
+            touch /control/knaben.paused
+            /opt/afime/jacred-cron-job knaben-parse /cron/knaben/parse 900
+          '
+          docker build -f jacred.Dockerfile -t afime-jacred .
+      - run: python -m unittest discover -s scripts -p 'test_refresh.py'
+
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -92,6 +113,7 @@ jobs:
           from django.conf import settings
           assert settings.LITE and not settings.LITE_SEARCH
           from anime_tracker import tracker_session
+          (settings.REFRESH_CONTROL / 'ci.paused').touch()
           tracker_session.save('ci-only')
           assert settings.RUTRACKER_SESSION_FILE.stat().st_mode & 0o777 == 0o600
           assert tracker_session.current() == ('ci-only', 'admin')

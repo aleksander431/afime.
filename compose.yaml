@@ -99,7 +99,7 @@ services:
 
   flaresolverr:
     image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
-    profiles: [rutracker]
+    profiles: [rutracker, solver]
     restart: unless-stopped
     environment:
       DISABLE_MEDIA: "true"

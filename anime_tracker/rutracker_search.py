@@ -1,12 +1,16 @@
 """On-demand RuTracker search. Never follow forum links or forward cookies to the API."""
+import json
 import re
+from hashlib import sha256
+from threading import Lock
 from html.parser import HTMLParser
 from http.client import HTTPException
 from urllib.error import HTTPError
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request
 
 from django.conf import settings
+from django.core.cache import cache
 
 from . import media_services as media
 from .media_services import MediaServiceError
@@ -58,36 +62,130 @@ class Titles(HTMLParser):
 
 
 LOGIN = "RuTracker требует входа. Попросите администратора обновить сессию RuTracker."
-FAIL = "Не удалось получить выдачу RuTracker. Проверьте доступ к сайту с сервера."
+FAIL = "Не удалось подключиться к RuTracker. Проверьте доступ к сайту с сервера."
+CHALLENGE = "RuTracker запросил проверку браузера (Cloudflare). Откройте поиск в браузере и вставьте magnet-ссылку выбранной раздачи."
+
+
+def challenge(data):
+    sample = data[:65536].lower()
+    return any(marker in sample for marker in (b"cf-chl-", b"/cdn-cgi/challenge-platform/", b"<title>just a moment...</title>"))
+
+
+def http_problem(exc):
+    if exc.code == 401 or "login.php" in exc.headers.get("Location", ""):
+        return LOGIN
+    if exc.code == 429:
+        return "RuTracker ограничил частоту запросов (HTTP 429). Повторите поиск позже."
+    if exc.headers.get("cf-mitigated") == "challenge":
+        return CHALLENGE
+    try:
+        if challenge(exc.read(65536)):
+            return CHALLENGE
+    except (OSError, HTTPException):
+        pass
+    if exc.code == 403:
+        return "RuTracker отклонил запрос сервера (HTTP 403)."
+    return f"RuTracker вернул HTTP {exc.code}. Повторите поиск позже."
+
+
+def search_url(query):
+    return "https://rutracker.org/forum/tracker.php?" + urlencode({"nm": query})
+
+
+class BrowserCheck(MediaServiceError):
+    pass
+
+
+search_slot = Lock()
+SOLVER_URL = "http://flaresolverr:8191/v1"
+SOLVER_FAIL = "FlareSolverr не получил выдачу. Проверьте контейнер или откройте поиск в браузере."
+
+
+def browser_page(query):
+    # Omit session so the browser is destroyed after this one request.
+    payload = {"cmd": "request.get", "url": search_url(query), "maxTimeout": 30000}
+    if settings.RUTRACKER_SESSION:
+        payload["cookies"] = [{"name": "bb_session", "value": settings.RUTRACKER_SESSION,
+                               "domain": "rutracker.org", "path": "/", "secure": True}]
+    request = Request(SOLVER_URL, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+    result = media.get_json(request, SOLVER_FAIL, timeout=35, max_bytes=media.MAX_SEARCH_BYTES * 2)
+    solution = result.get("solution") if isinstance(result, dict) and result.get("status") == "ok" else None
+    if not isinstance(solution, dict) or not isinstance(solution.get("url"), str):
+        raise MediaServiceError(SOLVER_FAIL)
+    try:
+        url = urlsplit(solution["url"])
+    except ValueError as exc:
+        raise MediaServiceError(SOLVER_FAIL) from exc
+    if url.scheme != "https" or url.netloc != "rutracker.org":
+        raise MediaServiceError(SOLVER_FAIL)
+    if url.path == "/forum/login.php":
+        raise MediaServiceError(LOGIN)
+    html = solution.get("response")
+    if (solution.get("status") != 200 or url.path != "/forum/tracker.php"
+            or parse_qs(url.query).get("nm") != [query] or not isinstance(html, str)
+            or len(html.encode()) > media.MAX_SEARCH_BYTES):
+        raise MediaServiceError(SOLVER_FAIL)
+    if challenge(html[:65536].encode()):
+        raise MediaServiceError(CHALLENGE)
+    return html
 
 
 def search(query):
+    if not settings.RUTRACKER_SOLVER:
+        return parse_page(direct_page(query))
+    key = "ru:search:" + sha256((settings.RUTRACKER_SESSION + "\0" + query).encode()).hexdigest()
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    if not search_slot.acquire(blocking=False):
+        raise MediaServiceError("Уже идёт поиск на RuTracker. Повторите через несколько секунд.")
+    try:
+        try:
+            html = direct_page(query)
+        except BrowserCheck:
+            html = browser_page(query)
+        rows = parse_page(html)
+        cache.set(key, rows, timeout=600)
+        return rows
+    finally:
+        search_slot.release()
+
+
+def direct_page(query):
     headers = {"User-Agent": "afime/0.8"}
     cookie = settings.RUTRACKER_SESSION
     if cookie:
         if not re.fullmatch(r"[!-~]{1,4096}", cookie) or ";" in cookie:
             raise MediaServiceError(LOGIN)
         headers["Cookie"] = "bb_session=" + cookie
-    request = Request("https://rutracker.org/forum/tracker.php?" + urlencode({"nm": query}), headers=headers)
+    request = Request(search_url(query), headers=headers)
     try:
         with media.opener.open(request, timeout=8) as response:
             data = response.read(media.MAX_SEARCH_BYTES + 1)
             charset = response.headers.get_content_charset()
     except HTTPError as exc:
-        exc.close()
-        raise MediaServiceError(LOGIN if exc.code == 401 or "login.php" in exc.headers.get("Location", "") else FAIL) from exc
+        with exc:
+            problem = http_problem(exc)
+            if problem == CHALLENGE:
+                raise BrowserCheck(problem) from exc
+            raise MediaServiceError(problem) from exc
     except (OSError, HTTPException) as exc:
         raise MediaServiceError(FAIL) from exc
+    if challenge(data):
+        raise BrowserCheck(CHALLENGE)
     if len(data) > media.MAX_SEARCH_BYTES:
-        raise MediaServiceError(FAIL)
-    html = data.decode("utf-8" if charset == "utf-8" else "cp1251", "replace")
+        raise MediaServiceError("Страница RuTracker превышает допустимый размер.")
+    return data.decode("utf-8" if charset == "utf-8" else "cp1251", "replace")
+
+
+def parse_page(html):
     parser = Titles()
     parser.feed(html)
     if not parser.rows:
-        if "login_password" in html:
+        if "login_password" in html or "для использования поиска необходимо" in html.lower():
             raise MediaServiceError(LOGIN)
         if "ничего не найдено" not in html.lower() and "не найдено подходящих" not in html.lower():
-            raise MediaServiceError(FAIL)
+            raise MediaServiceError("RuTracker ответил, но формат страницы поиска не распознан.")
     return [{"title": title, "indexer": "RuTracker", "direct_topic": topic,
              "size_bytes": parser.sizes.get(topic), "seeders": parser.seeds.get(topic)}
             for topic, title in parser.rows.items()]

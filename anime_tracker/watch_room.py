@@ -197,7 +197,9 @@ def search(request):
         try:
             rows = rutracker_search.search(query)
         except media_services.MediaServiceError as exc:
-            error = str(exc)
+            return render(request, "watch_room/results.html", {
+                "error": str(exc), "tracker_url": rutracker_search.search_url(query),
+            })
     for row in rows:
         row["ticket"] = signing.dumps([row["direct_topic"], row["title"]],
                                       salt=f"room-search:{request.user.pk}")

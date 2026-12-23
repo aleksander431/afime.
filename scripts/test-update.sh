@@ -68,4 +68,14 @@ printf 'v1 lite-search\n' > releases/.state-fixture
 update v2
 grep -q 'compose.search.yaml --profile search.* up ' "$LOG"
 [[ $(cat releases/.state-fixture) == "v2 lite-search" ]]
+touch releases/v2/compose.solver.yaml
+echo 'AFIME_FLARESOLVERR=1' > .env
+for selected in base lite lite-search rutracker; do
+    echo "v1 $selected" > releases/.state-fixture
+    : > "$LOG"
+    update v2
+    grep -q 'compose.solver.yaml --profile solver.* up ' "$LOG"
+    if [[ $selected != rutracker ]] && grep -q 'profile rutracker' "$LOG"; then exit 1; fi
+    [[ $(cat releases/.state-fixture) == "v2 $selected" ]]
+done
 echo "Update checks passed"

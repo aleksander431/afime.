@@ -518,10 +518,10 @@ document.getElementById("room-search")?.addEventListener("submit", async event =
   if (button.disabled) return;
   const results = document.getElementById("room-results");
   button.disabled = true;
-  results.textContent = "Ищем на RuTracker…";
+  results.textContent = "Ищем на RuTracker… Это может занять до 45 секунд.";
   try {
     const response = await fetch(form.action, {
-      method: "POST", body: new FormData(form), redirect: "error", signal: AbortSignal.timeout(15000)
+      method: "POST", body: new FormData(form), redirect: "error", signal: AbortSignal.timeout(50000)
     });
     if (!response.ok) throw new Error();
     results.innerHTML = await response.text();

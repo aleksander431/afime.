@@ -218,7 +218,7 @@ def search(request):
         try:
             rows = rutracker_search.search(query)
         except MediaServiceError as error:
-            return page(request, error=str(error), **context)
+            return page(request, error=str(error), tracker_url=rutracker_search.search_url(query), **context)
         return search_results(request, rows, False, **context)
     query = request.GET.get("q", "").strip()
     if not query:

@@ -3,12 +3,13 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Использование: bash afime-ubuntu.run [--directory ПАПКА] [--no-admin] [--rutracker | --lite [--search]]
+Использование: bash afime-ubuntu.run [--directory ПАПКА] [--no-admin] [--flaresolverr] [--rutracker | --lite [--search]]
 
 По умолчанию afime устанавливается в ~/afime и доступен на 127.0.0.1:8000.
 --lite       Только плеер, история и совместный просмотр.
 --search     Дополнительно включить поиск раздач для Lite.
 --no-admin   Не открывать диалог создания администратора.
+--flaresolverr  Включить FlareSolverr для ручного поиска при новой установке.
 --rutracker  Настроить RuTracker и запустить его фоновое обновление.
 EOF
 }
@@ -23,6 +24,7 @@ create_admin=1
 profile=()
 requested_mode=
 search=0
+solver=0
 while (( $# )); do
     case "$1" in
         --directory)
@@ -33,6 +35,7 @@ while (( $# )); do
         --no-admin) create_admin=0; shift ;;
         --lite) [[ -z $requested_mode ]] || fail 'Выберите один режим.'; requested_mode=lite; shift ;;
         --search) search=1; shift ;;
+        --flaresolverr) solver=1; shift ;;
         --rutracker) [[ -z $requested_mode ]] || fail 'Выберите один режим.'; requested_mode=rutracker; shift ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; fail "Неизвестный параметр: $1" ;;
@@ -114,6 +117,9 @@ fi
 "${docker_command[@]}" buildx version >/dev/null
 
 existing=1
+if (( solver )) && [[ -f "$root/.env" ]] && ! grep -Eq '^AFIME_FLARESOLVERR=1[[:space:]]*$' "$root/.env"; then
+    fail "Для существующей установки укажите AFIME_FLARESOLVERR=1 в .env."
+fi
 if [[ ! -f "$root/.env" ]]; then
     existing=0
     if "${docker_command[@]}" volume inspect "${project}_postgres_data" >/dev/null 2>&1; then
@@ -123,6 +129,7 @@ if [[ ! -f "$root/.env" ]]; then
     postgres_password=$(od -An -N32 -v -tx1 /dev/urandom | tr -d '[:space:]')
     while IFS= read -r line || [[ -n "$line" ]]; do
         case "$line" in
+            AFIME_FLARESOLVERR=*) printf 'AFIME_FLARESOLVERR=%s\n' "$solver" ;;
             DJANGO_SECRET_KEY=*) printf 'DJANGO_SECRET_KEY=%s\n' "$django_key" ;;
             POSTGRES_PASSWORD=*) printf 'POSTGRES_PASSWORD=%s\n' "$postgres_password" ;;
             *) printf '%s\n' "$line" ;;

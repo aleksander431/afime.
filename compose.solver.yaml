@@ -1,0 +1,5 @@
+# Enable with --profile solver. No published ports or background refresh.
+services:
+  web:
+    environment:
+      AFIME_FLARESOLVERR: "1"

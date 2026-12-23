@@ -34,6 +34,9 @@ jobs:
           [[ $("${lite[@]}" config --services | sort | xargs) == "db migrate torrserver web" ]]
           [[ $("${lite[@]}" -f compose.search.yaml --profile search config --services | sort | xargs) == "db jacred jacred-refresh migrate torrserver web" ]]
           "${lite[@]}" -f compose.vaapi.yaml config --quiet
+          solver=(-f compose.solver.yaml --profile solver)
+          [[ $("${lite[@]}" "${solver[@]}" config --services | sort | xargs) == "db flaresolverr migrate torrserver web" ]]
+          docker compose -f compose.yaml "${solver[@]}" config --quiet
 
   postgres:
     runs-on: ubuntu-latest

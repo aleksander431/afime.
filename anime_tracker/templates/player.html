@@ -42,7 +42,7 @@
     <p><a href="{% url 'player' %}?source=rutracker&amp;q={{ query|urlencode }}">Поиск на RuTracker</a></p>
   {% endif %}
   {% if error %}
-    <p class="catalog-notice" role="alert">{{ error }}
+    <p class="catalog-notice" role="alert">{{ error }} {% if tracker_url %}<a href="{{ tracker_url }}" target="_blank" rel="noopener noreferrer">Открыть поиск на RuTracker ↗</a>{% endif %}
       {% if viewing %}<a href="{% url 'anime-watch' viewing.id %}{% if viewing.episode %}?episode={{ viewing.episode }}{% endif %}">Повторить поиск</a>{% endif %}
     </p>
   {% endif %}

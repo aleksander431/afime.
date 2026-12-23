@@ -35,6 +35,9 @@ configure_lite() {
             compose+=(-f "$release/compose.search.yaml" --profile search)
         fi
     fi
+    if [[ -f "$release/compose.solver.yaml" ]] && { [[ $mode == rutracker ]] || grep -Eq '^AFIME_FLARESOLVERR=1[[:space:]]*$' "$root/.env"; }; then
+        compose+=(-f "$release/compose.solver.yaml" --profile solver)
+    fi
 }
 
 backup_before_change() {

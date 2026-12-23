@@ -73,6 +73,27 @@ class LiteTests(TestCase):
         response.read.return_value = b'<input name="login_password">'
         self.assertContains(self.client.get(path + "&q=test"), "требует входа")
 
+    @patch.object(media_services.opener, "open")
+    def test_tracker_diagnostics(self, fetch):
+        from io import BytesIO
+        from urllib.error import HTTPError
+
+        path = "/player/?source=rutracker&q=test"
+        body = b"<title>Just a moment...</title>"
+        response = fetch.return_value.__enter__.return_value
+        response.read.return_value = body
+        page = self.client.get(path + "%26film")
+        self.assertContains(page, "Cloudflare")
+        self.assertContains(page, "https://rutracker.org/forum/tracker.php?nm=test%26film")
+        room = self.client.post("/together/search/", {"q": "Better call saul"})
+        self.assertContains(room, "https://rutracker.org/forum/tracker.php?nm=Better+call+saul")
+        response.read.return_value = b"<html>unexpected</html>"
+        self.assertContains(self.client.get(path), "формат страницы")
+        for status, data, expected in ((403, body, "Cloudflare"), (403, b"", "HTTP 403"),
+                                       (429, b"", "HTTP 429"), (401, b"", "требует входа")):
+            fetch.side_effect = HTTPError(path, status, "", {}, BytesIO(data))
+            self.assertContains(self.client.post("/together/search/", {"q": "test"}), expected)
+
     @patch("anime_tracker.rutracker_search.resolve")
     @patch("anime_tracker.rutracker_search.search")
     def test_room_search_full_and_lite(self, search, resolve):

@@ -207,14 +207,22 @@
     try {
       const code = await target.loadMedia(request);
       if (code) throw code;
-      for (let i = 0; i < 30; i++) {
+      // Cold HLS starts can outlast the initial MEDIA_SESSION event.
+      const started = performance.now();
+      let notified = false;
+      while (true) {
         if (signal.aborted || player.castContext.getCurrentSession() !== target) throw new Error("disconnected");
-        const active = received || target.getMediaSession();
-        if (active?.media?.contentId === url) {
-          if (active.idleReason === "ERROR") throw new Error("load_failed");
-          if (active.playerState !== "IDLE") return active;
+        const candidates = [target.getMediaSession(), received].filter(item => item?.media?.contentId === url);
+        const active = candidates.find(item => item.playerState && item.playerState !== "IDLE");
+        if (active) return active;
+        if (candidates.some(item => item.idleReason === "ERROR")) throw new Error("load_failed");
+        const elapsed = performance.now() - started;
+        if (elapsed >= 15000) break;
+        if (!notified && elapsed >= 3000) {
+          player.message("Ждём подтверждения воспроизведения от телевизора…");
+          notified = true;
         }
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise(resolve => setTimeout(resolve, 150));
       }
       throw new Error("no_media_session");
     } finally {
@@ -253,14 +261,14 @@
       if (!response.ok) throw new Error("HTTP " + response.status);
       pending = await response.json();
       if (signal.aborted) return;
-      failure = "Телевизор не загрузил видео. Проверьте доступ к домену afime с телевизора.";
+      failure = "Не удалось запустить видео на телевизоре.";
       const originalMkv = body.has("mkv") && !body.get("quality");
       try {
         media = await loadReceiver(pending, originalMkv);
       } catch (error) {
         if (!originalMkv || cancelled(error) || signal.aborted || context.getCurrentSession() !== session) throw error;
         // Reuse this file's temporary Cast grant, never the browser's signed URL.
-        player.message("Телевизор не загрузил оригинал. Пробуем H.264…");
+        player.message("Подготавливаем совместимый поток H.264…");
         failure = "afime не смог подготовить совместимый поток H.264.";
         const probe = await fetch(theater.querySelector("[data-quality-url]").dataset.qualityUrl, {signal});
         if (!probe.ok) throw new Error("HTTP " + probe.status);
@@ -270,7 +278,7 @@
         if (signal.aborted) return;
         if (context.getCurrentSession() !== session) throw new Error("disconnected");
         pending.path = pending.path.replace(/master\.m3u8$/, "quality/" + height + "/master.m3u8");
-        failure = "Телевизор не загрузил и H.264. Проверьте доступ к домену afime с телевизора.";
+        failure = "Не удалось запустить совместимый поток H.264 на телевизоре.";
         media = await loadReceiver(pending, false);
         pending.height = height;
       }
@@ -284,6 +292,9 @@
       } else {
         player.castSession = null;
         const code = typeof error === "string" ? error : error?.code || error?.message;
+        if (code === "no_media_session") {
+          failure = "Телевизор не подтвердил запуск за 15 секунд. Повторите подключение к Google Cast.";
+        }
         if (code === "disconnected") failure = "Соединение с телевизором прервано.";
         const safe = /^(?:[a-z_]{3,35}|HTTP \d{3})$/.test(code || "");
         errorMessage(failure + (safe ? " (" + code + ")" : ""));

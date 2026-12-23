@@ -22,6 +22,7 @@
                value="{{ magnet_link|default:'' }}" maxlength="{{ magnet_max_length }}" autocomplete="off" spellcheck="false" required>
         <button type="submit">Открыть</button>
       </form>
+      {% if lite and lite_search %}<p><a href="{% url 'player' %}">Поиск раздач</a></p>{% endif %}
       {% if magnet_file %}<p class="watch-file">Последний файл — {{ magnet_file }}{% if magnet_position %} · {{ magnet_position }}{% endif %}</p>{% endif %}
     {% else %}
       <p><a class="player-back" href="{% url 'player-magnet' %}">← Открыть другую magnet-ссылку</a></p>
@@ -29,7 +30,7 @@
   {% else %}
     <h1>Поиск раздач</h1>
     <form class="player-search" action="{% url 'player' %}" method="get">
-      <label for="query">Название аниме или раздачи</label>
+      <label for="query">{% if lite %}Название фильма, сериала или раздачи{% else %}Название аниме или раздачи{% endif %}</label>
       <input name="q" id="query" value="{{ query }}" maxlength="200" required>
       <button class="icon-action icon-primary" aria-label="Найти" title="Найти">{% include "icon.html" with icon="search" only %}</button>
     </form>

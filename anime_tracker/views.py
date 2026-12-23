@@ -1,6 +1,7 @@
 from datetime import timedelta
 from time import time_ns
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, connection, transaction
 from django.db.models import Case, Q, Value, When
@@ -66,6 +67,9 @@ def personal_rows(user, recent):
 @never_cache
 @require_safe
 def home(request, tv=False):
+    if settings.LITE:
+        from .lite import library
+        return library(request, tv=tv) if request.user.is_authenticated else redirect("login")
     if not request.user.is_authenticated:
         return render(request, "accounts/home.html")
     user = request.user

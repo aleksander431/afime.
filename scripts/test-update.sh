@@ -57,4 +57,15 @@ grep -q 'profile rutracker.* up ' "$LOG"
 update --backup-only
 [[ $(cat "$LOG") == $'dump\nrestore' ]]
 [[ $(cat releases/.state-fixture) == "v2 rutracker" ]]
+printf 'v1 lite\n' > releases/.state-fixture
+if update v2; then exit 1; fi
+touch releases/v2/compose.lite.yaml releases/v2/compose.search.yaml
+: > "$LOG"
+update v2
+grep -q 'compose.lite.yaml.* up ' "$LOG"
+[[ $(cat releases/.state-fixture) == "v2 lite" ]]
+printf 'v1 lite-search\n' > releases/.state-fixture
+update v2
+grep -q 'compose.search.yaml --profile search.* up ' "$LOG"
+[[ $(cat releases/.state-fixture) == "v2 lite-search" ]]
 echo "Update checks passed"

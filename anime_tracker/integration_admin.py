@@ -2,6 +2,7 @@ from datetime import timedelta
 from shutil import disk_usage
 
 import psutil
+from django.conf import settings
 from django.contrib.admin import AdminSite
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
@@ -71,6 +72,6 @@ class TrackerAdminSite(AdminSite):
             **self.each_context(request),
             "title": "Интеграции",
             "disk": disk,
-            "sync_states": SyncState.objects.order_by("name"),
+            "sync_states": [] if settings.LITE else SyncState.objects.order_by("name"),
             "rows": integrations.snapshots(),
         })

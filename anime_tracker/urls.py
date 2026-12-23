@@ -12,7 +12,7 @@ from .views import dismiss_resume, health, home
 
 
 urlpatterns = [
-    path("offline-worker.js", TemplateView.as_view(template_name="offline-worker.js", content_type="text/javascript")),
+    path("offline-worker.js", TemplateView.as_view(template_name="offline-worker.js", content_type="text/javascript"), name="offline-worker"),
     path("catalog/<int:anime_id>/plan/", catalog_views.plan, name="plan"),
     path("history/", history.history, name="history"),
     path("history/<int:pk>/forget/", history.forget, name="history-forget"),

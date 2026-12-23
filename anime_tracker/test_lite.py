@@ -1,0 +1,86 @@
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+
+from . import integrations, media_services
+from .models import LitePlayback, RoomInvitation
+from .room_access import invite_key
+from .test_player import FILES, INFO_HASH, MAGNET
+
+
+@override_settings(LITE=True, LITE_SEARCH=False)
+class LiteTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(username="viewer")
+        self.client.force_login(self.owner)
+        self.add = self.enterContext(patch.object(media_services, "add_release", return_value=INFO_HASH))
+        self.enterContext(patch.object(media_services, "torrent_request", return_value={"file_stats": FILES}))
+
+    def test_pages_and_disabled_routes(self):
+        for path in ("/", "/history/", "/account/", "/player/magnet/", "/tv/", "/together/"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertContains(response, "lite.webmanifest")
+                self.assertNotContains(response, 'href="/catalog/"')
+                self.assertNotContains(response, "Найти аниме")
+        self.assertContains(self.client.get("/"), "Вставьте magnet-ссылку")
+        self.assertEqual(self.client.get("/offline-worker.js").status_code, 200)
+        self.assertRedirects(self.client.get("/player/?q=query"), "/player/magnet/")
+        self.assertEqual([item.service for item in integrations.endpoints()], ["torrserver"])
+        for path in ("/catalog/", "/catalog/1/", "/calendar/", "/sequels/", "/notifications/",
+                     "/my-list/", "/player/select/", "/account/data/"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+        self.add.assert_not_called()
+
+    @override_settings(LITE_SEARCH=True)
+    def test_optional_search(self):
+        self.assertContains(self.client.get("/"), "Поиск раздач")
+        self.assertContains(self.client.get("/player/"), "Название фильма")
+        self.assertEqual([item.service for item in integrations.endpoints()], ["jacred", "torrserver"])
+        self.assertEqual(self.client.get("/catalog/").status_code, 404)
+
+    def test_room_guest_and_revocation(self):
+        invitations = reverse("room-invitations")
+        self.client.post(invitations, {"minutes": 60})
+        invite = RoomInvitation.objects.get()
+        guest = Client()
+        page = guest.get(reverse("room-join", args=[invite_key(invite)])).url
+        self.assertContains(guest.get(page), "Гостевой просмотр")
+        self.assertEqual(guest.get("/history/").status_code, 302)
+        self.client.post(invitations, {"revoke": invite.pk})
+        self.assertEqual(guest.get(page).status_code, 410)
+
+    def test_history_is_per_file_and_per_owner(self):
+        url = reverse("player-magnet") + "?ctx=new"
+        picker = self.client.post(url, {"magnet": MAGNET}, follow=True)
+        ctx = picker.request["QUERY_STRING"]
+        self.assertTrue(ctx.startswith("ctx="))
+        first = self.client.get("/player/watch/1/?" + ctx)
+        second = self.client.get("/player/watch/4/?" + ctx)
+        self.assertContains(second, "data-cast-source")
+        body = dict(token=first.context["magnet_progress_token"], position=75, duration=1200, sequence=1)
+        endpoint = reverse("player-magnet-progress")
+        self.assertEqual(self.client.post(endpoint, body).status_code, 204)
+        row = LitePlayback.objects.get(file_index=1)
+        self.assertContains(self.client.get("/"), "1:15")
+        self.assertEqual(LitePlayback.objects.count(), 2)
+        other = Client()
+        other.force_login(get_user_model().objects.create_user(username="other"))
+        self.assertNotContains(other.get("/history/"), row.file_name)
+        self.assertEqual(other.post(url, {"resume": row.pk}).status_code, 404)
+        self.assertEqual(other.post(endpoint, body).status_code, 404)
+        delete = reverse("history-forget", args=[row.pk])
+        other.post(delete)
+        watch = self.client.post(url, {"resume": row.pk}, follow=True)
+        self.assertEqual(watch.context["resume_at"], 75)
+        self.client.post(endpoint, dict(body, position=99, sequence=2))
+        row.refresh_from_db()
+        self.assertEqual(row.position_seconds, 75)
+        self.client.post(endpoint, dict(body, token=watch.context["magnet_progress_token"],
+                                       position=1200, ended="1"))
+        self.assertNotContains(self.client.get("/"), row.file_name)
+        self.assertContains(self.client.get("/history/"), "Просмотрено")
+        self.client.post(delete)
+        self.assertFalse(LitePlayback.objects.filter(pk=row.pk).exists())

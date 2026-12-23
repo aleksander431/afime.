@@ -1,0 +1,20 @@
+# Append this file to compose.yaml. Only web, db and torrserver stay running.
+x-lite: &lite
+  AFIME_MODE: lite
+  AFIME_SEGMENT_CACHE_MB: ${AFIME_LITE_CACHE_MB:-16}
+  AFIME_TRANSCODE_LIMIT: ${AFIME_LITE_TRANSCODE_LIMIT:-1}
+  RUTRACKER_DETAILS_PROXY_URL: ""
+
+services:
+  db:
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=2MB", "-c", "max_connections=48"]
+  web:
+    environment: *lite
+  migrate:
+    environment: *lite
+  sync:
+    profiles: [full]
+  jacred:
+    profiles: [search]
+  jacred-refresh:
+    profiles: [search]

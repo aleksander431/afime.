@@ -9,6 +9,11 @@ if not SECRET_KEY:
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY before running Django.")
 
 DEBUG = False
+AFIME_MODE = os.environ.get("AFIME_MODE", "full")
+if AFIME_MODE not in ("full", "lite"):
+    raise ImproperlyConfigured("AFIME_MODE must be full or lite")
+LITE = AFIME_MODE == "lite"
+LITE_SEARCH = os.environ.get("AFIME_LITE_SEARCH") == "1"
 JACRED_URL = os.environ.get("JACRED_URL", "http://jacred:9117").rstrip("/")
 JACRED_API_KEY = os.environ.get("JACRED_API_KEY", "")
 KNABEN_SEARCH_URL = os.environ.get("KNABEN_SEARCH_URL", "https://api.knaben.org/v2/search")
@@ -29,8 +34,8 @@ def bounded_int(name, default, minimum, maximum):
     return value
 
 
-SEGMENT_CACHE_MB = bounded_int("AFIME_SEGMENT_CACHE_MB", 64, 0, 512)
-TRANSCODE_LIMIT = bounded_int("AFIME_TRANSCODE_LIMIT", 2, 1, 8)
+SEGMENT_CACHE_MB = bounded_int("AFIME_SEGMENT_CACHE_MB", 16 if LITE else 64, 0, 512)
+TRANSCODE_LIMIT = bounded_int("AFIME_TRANSCODE_LIMIT", 1 if LITE else 2, 1, 8)
 RELEASE_SYNC_INTERVAL_SECONDS = bounded_int("RELEASE_SYNC_INTERVAL_SECONDS", 1800, 60, 86400)
 RELEASE_SYNC_BATCH_SIZE = bounded_int("RELEASE_SYNC_BATCH_SIZE", 50, 1, 50)
 SEQUEL_SYNC_INTERVAL_SECONDS = bounded_int("SEQUEL_SYNC_INTERVAL_SECONDS", 21600, 60, 86400)
@@ -42,7 +47,7 @@ ROOT_URLCONF = "anime_tracker.urls"
 WSGI_APPLICATION = "anime_tracker.wsgi.application"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "account"
+LOGIN_REDIRECT_URL = "home" if LITE else "account"
 LOGOUT_REDIRECT_URL = "home"
 SESSION_COOKIE_SECURE = os.environ.get("DJANGO_SECURE_COOKIES") == "1"
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
@@ -93,6 +98,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "anime_tracker.accounts.SessionAccessMiddleware",
     "anime_tracker.accounts.LoginThrottleMiddleware",
+    "anime_tracker.lite.ModeMiddleware",
 ]
 
 if postgres_host := os.environ.get("POSTGRES_HOST"):

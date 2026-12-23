@@ -1,0 +1,61 @@
+{% extends "accounts/base.html" %}
+{% load l10n %}
+{% block body_class %}catalog-page{% endblock %}
+{% block title %}{% if history %}История просмотра{% else %}Главная{% endif %} · afime Lite{% endblock %}
+{% block content %}
+<div class="lite-library">
+  {% if history %}
+    <h1>История просмотра</h1>
+  {% else %}
+    <section class="lite-start">
+      <h1>Что посмотрим?</h1>
+      <form action="{% url 'player-magnet' %}?ctx=new" method="post">
+        {% csrf_token %}
+        <input type="text" inputmode="url" name="magnet" aria-label="Magnet-ссылка" placeholder="Вставьте magnet-ссылку" maxlength="{{ magnet_max_length }}" required autocomplete="off" spellcheck="false">
+        <button>{% include "icon.html" with icon="play" only %}Открыть</button>
+      </form>
+      <div class="lite-actions">
+        <a href="{% url 'watch-room' %}">{% include "icon.html" with icon="user-plus" only %}Смотреть вместе</a>
+        {% if lite_search %}<a href="{% url 'player' %}">{% include "icon.html" with icon="search" only %}Поиск раздач</a>{% endif %}
+      </div>
+    </section>
+    <div class="lite-heading">
+      <h2>Продолжить просмотр</h2>
+      <a href="{% url 'history' %}">Вся история</a>
+    </div>
+  {% endif %}
+  <div class="lite-grid">
+    {% for item in page %}
+      <article class="lite-item">
+        <form action="{% url 'player-magnet' %}?ctx=new" method="post">
+          {% csrf_token %}
+          <button name="resume" value="{{ item.pk|unlocalize }}" title="{{ item.file_name }}">
+            {% include "icon.html" with icon="play" only %}
+            <span><strong>{{ item.file_name }}</strong>
+              <small>{% if item.finished %}Просмотрено{% elif item.position_seconds %}{{ item.position }}{% if item.duration_seconds %} из {{ item.length }}{% endif %}{% else %}С начала{% endif %}</small>
+            </span>
+          </button>
+        </form>
+        {% if item.duration_seconds and not item.finished %}
+          <progress aria-label="Просмотрено" value="{{ item.position_seconds|unlocalize }}" max="{{ item.duration_seconds|unlocalize }}"></progress>
+        {% endif %}
+        {% if history %}
+          <form action="{% url 'history-forget' item.pk %}" method="post">
+            {% csrf_token %}
+            <button class="icon-action" title="Удалить из истории" aria-label="Удалить из истории {{ item.file_name }}">{% include "icon.html" with icon="close" only %}</button>
+          </form>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="lite-empty">{% if history %}Здесь появятся открытые вами фильмы и серии. <a href="{% url 'home' %}">Открыть видео</a>{% else %}Откройте видео, и здесь сохранится место, на котором вы остановились.{% endif %}</p>
+    {% endfor %}
+  </div>
+  {% if page.has_other_pages %}
+    <nav class="lite-actions" aria-label="Страницы истории">
+      {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">← Назад</a>{% endif %}
+      <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Далее →</a>{% endif %}
+    </nav>
+  {% endif %}
+</div>
+{% endblock %}

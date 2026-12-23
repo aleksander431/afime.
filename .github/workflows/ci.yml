@@ -26,7 +26,14 @@ jobs:
       - name: Validate Compose configuration
         env:
           POSTGRES_PASSWORD: test-configuration-only
-        run: docker compose config --quiet
+          AFIME_RENDER_GID: "109"
+        run: |
+          set -euo pipefail
+          docker compose config --quiet
+          lite=(docker compose -f compose.yaml -f compose.lite.yaml)
+          [[ $("${lite[@]}" config --services | sort | xargs) == "db migrate torrserver web" ]]
+          [[ $("${lite[@]}" -f compose.search.yaml --profile search config --services | sort | xargs) == "db jacred jacred-refresh migrate torrserver web" ]]
+          "${lite[@]}" -f compose.vaapi.yaml config --quiet
 
   postgres:
     runs-on: ubuntu-latest
@@ -56,5 +63,37 @@ jobs:
           printf 'invalid' > "${copies[0]}/afime.dump"
           if bash scripts/postgres-backup.sh --verify "${copies[0]}"; then exit 1; fi
       - name: Remove test containers and volumes
+        if: always()
+        run: docker compose down --volumes --remove-orphans
+
+  lite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DJANGO_SECRET_KEY: test-only-lite
+      POSTGRES_PASSWORD: test-only-lite
+      COMPOSE_FILE: compose.yaml:compose.lite.yaml:compose.lite.test.yaml
+      COMPOSE_PROJECT_NAME: afime-lite-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check package and start isolated Lite
+        run: |
+          python3 scripts/package-ubuntu.py
+          bash -n dist/afime-ubuntu.run
+          docker compose up -d --build --wait --wait-timeout 120
+      - name: Verify Lite and measure idle container memory
+        run: |
+          set -euo pipefail
+          [[ $(docker compose ps --services --status running | sort | xargs) == "db torrserver web" ]]
+          docker compose exec -T web python manage.py shell -c "
+          from django.conf import settings
+          assert settings.LITE and not settings.LITE_SEARCH
+          assert (settings.SEGMENT_CACHE_MB, settings.TRANSCODE_LIMIT) == (16, 1)
+          from urllib.request import urlopen
+          assert 'lite.webmanifest' in urlopen('http://127.0.0.1:8000/accounts/login/').read().decode()
+          "
+          sleep 15
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(docker compose ps -q --status running)
+      - name: Remove disposable Lite containers and volumes
         if: always()
         run: docker compose down --volumes --remove-orphans

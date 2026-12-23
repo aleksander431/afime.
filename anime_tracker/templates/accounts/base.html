@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}afime · Anime Tracker{% endblock %}</title>
+  <title>{% block title %}afime{% if lite %} Lite{% else %} · Anime Tracker{% endif %}{% endblock %}</title>
   <meta name="theme-color" content="#182327">
-  <link rel="manifest" href="{% static 'afime.webmanifest' %}">
+  <link rel="manifest" href="{% if lite %}{% static 'lite.webmanifest' %}{% else %}{% static 'afime.webmanifest' %}{% endif %}">
   <link rel="apple-touch-icon" href="{% static 'afime-180.png' %}">
   <script src="{% static 'sheets.js' %}" defer></script>
   <script src="{% static 'appearance.js' %}"{% if user.is_authenticated %} data-tv-session{% if tv %} data-tv-start{% endif %}{% endif %}></script>
@@ -15,9 +15,10 @@
   {% block extra_head %}{% endblock %}
   <link rel="stylesheet" href="{% static 'icons.css' %}">
   <link rel="stylesheet" href="{% static 'refine.css' %}">
+  {% if lite %}<link rel="stylesheet" href="{% static 'lite.css' %}">{% endif %}
   {% if user.is_authenticated %}
     <script src="{% static 'tv.js' %}" defer></script>
-    <script src="{% static 'calendar-timezone.js' %}" {% if auto_timezone %}data-refresh{% endif %} defer></script>
+    {% if not lite %}<script src="{% static 'calendar-timezone.js' %}" {% if auto_timezone %}data-refresh{% endif %} defer></script>{% endif %}
   {% endif %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -26,8 +27,9 @@
   {% if user.is_authenticated %}
     <nav class="tv-nav shell" aria-label="Режим ТВ"{% if tv %} data-tv-start{% endif %}>
       <a href="{% url 'tv' %}">afime · ТВ</a>
-      <a href="{% url 'catalog' %}">Каталог</a>
-      <a href="{% url 'my-list' %}">Мой список</a>
+      {% if lite %}<a href="{% url 'history' %}">История</a><a href="{% url 'watch-room' %}">Вместе</a>
+      {% else %}<a href="{% url 'catalog' %}">Каталог</a>
+      <a href="{% url 'my-list' %}">Мой список</a>{% endif %}
       <a href="{% url 'home' %}" data-tv-exit>Выйти из ТВ</a>
     </nav>
   {% endif %}
@@ -36,10 +38,10 @@
       <div class="site-top shell">
         <a class="site-brand" href="{% url 'home' %}" aria-label="afime · Главная">
           <img src="{% static 'afime-mark.svg' %}" width="28" height="28" alt="">
-          afime
+          afime{% if lite %}<small class="lite-label">Lite</small>{% endif %}
         </a>
         {% if user.is_authenticated %}
-          <form id="global-search" class="site-search" method="get" action="{% url 'catalog' %}" role="search" data-search-suggestions="{% url 'catalog-suggestions' %}">
+          {% if not lite %}<form id="global-search" class="site-search" method="get" action="{% url 'catalog' %}" role="search" data-search-suggestions="{% url 'catalog-suggestions' %}">
             <input type="search" name="q" aria-label="Название аниме" placeholder="Найти аниме" maxlength="150" autocomplete="off" required>
             <button type="submit" class="icon-action" aria-label="Поиск" title="Поиск">{% include "icon.html" with icon="search" only %}</button>
             <div class="site-search-popup" data-search-popup hidden>
@@ -49,9 +51,10 @@
             </div>
           </form>
           <script src="{% static 'search-suggestions.js' %}" defer></script>
-          <div class="site-personal">
+          {% endif %}<div class="site-personal">
+            {% if not lite %}
             <button type="button" class="site-icon-link search-toggle" aria-expanded="false" aria-controls="global-search" aria-label="Поиск по сайту">{% include "icon.html" with icon="search" only %}</button>
-            {% include "notifications/nav.html" %}
+            {% include "notifications/nav.html" %}{% endif %}
             <a class="site-icon-link" href="{% url 'account' %}" aria-label="Аккаунт" title="Аккаунт"{% if current == "account" %} aria-current="page"{% endif %}>
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <circle cx="12" cy="7.5" r="3.5"/>
@@ -64,8 +67,13 @@
         {% endif %}
       </div>
       {% if user.is_authenticated %}
-        <nav class="site-nav shell" aria-label="Основная навигация">
+        <nav class="site-nav shell{% if lite %} lite-nav{% endif %}" aria-label="Основная навигация">
           <a href="{% url 'home' %}"{% if current == "home" %} aria-current="page"{% endif %}>{% include "icon.html" with icon="home" only %}Главная</a>
+          {% if lite %}
+          <a href="{% url 'player-magnet' %}"{% if magnet_mode or current == "player" %} aria-current="page"{% endif %}>{% include "icon.html" with icon="play" only %}Плеер</a>
+          <a href="{% url 'watch-room' %}"{% if current == "watch-room" %} aria-current="page"{% endif %}>{% include "icon.html" with icon="user-plus" only %}Вместе</a>
+          <a href="{% url 'history' %}"{% if current == "history" %} aria-current="page"{% endif %}>{% include "icon.html" with icon="history" only %}История</a>
+          {% else %}
           <a href="{% url 'catalog' %}"{% if current == "catalog" or current == "anime-detail" or viewing %} aria-current="page"{% endif %}>{% include "icon.html" with icon="grid" only %}Каталог</a>
           <a href="{% url 'my-list' %}"{% if current == "my-list" %} aria-current="page"{% endif %} aria-label="Мой список">{% include "icon.html" with icon="list" only %}<span class="site-nav-list">Мой список</span><span class="site-nav-list-short">Список</span></a>
           <a href="{% url 'calendar' %}"{% if current == "calendar" %} aria-current="page"{% endif %}>{% include "icon.html" with icon="calendar" only %}Календарь</a>
@@ -74,6 +82,7 @@
             <summary>{% include "icon.html" with icon="more" only %}Ещё</summary>
             <div class="site-nav-menu">{% include "accounts/nav_extra.html" %}</div>
           </details>
+          {% endif %}
         </nav>
         <script src="{% static 'site-nav.js' %}" defer></script>
       {% endif %}

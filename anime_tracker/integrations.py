@@ -68,11 +68,15 @@ class UnexpectedReply(Exception):
 
 
 def endpoints():
-    return (
+    sources = (
         Endpoint(Service.SHIKIMORI, "SHIKIMORI_GRAPHQL_URL", settings.SHIKIMORI_GRAPHQL_URL.strip()),
         Endpoint(Service.JACRED, "JACRED_URL", settings.JACRED_URL.strip(), settings.JACRED_API_KEY),
         Endpoint(Service.TORRSERVER, "TORRSERVER_URL", settings.TORRSERVER_URL.strip()),
     )
+    if settings.LITE:
+        return tuple(s for s in sources if s.service == Service.TORRSERVER or
+                     (settings.LITE_SEARCH and s.service == Service.JACRED))
+    return sources
 
 
 def read_response(endpoint, path, accept):

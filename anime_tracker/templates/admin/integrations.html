@@ -35,7 +35,7 @@
       <div data-events></div>
     </div>
     <p>Диск приложения · {% if disk %}свободно <strong>{{ disk.free|filesizeformat }}</strong> из {{ disk.total|filesizeformat }}{% else %}нет данных{% endif %}</p>
-    <div style="overflow-x: auto">
+    {% if not lite %}<div style="overflow-x: auto">
       <table style="width: 100%">
         <thead><tr><th>Синхронизация</th><th>Последний успех</th><th>Ошибок подряд</th><th>Следующая попытка</th></tr></thead>
         <tbody>
@@ -47,7 +47,7 @@
           {% endfor %}
         </tbody>
       </table>
-    </div>
+    </div>{% endif %}
   </section>
   <form method="post" style="margin-bottom: 1rem;">
     {% csrf_token %}

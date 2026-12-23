@@ -1,0 +1,5 @@
+# Optional supplement to compose.lite.yaml, used with --profile search.
+services:
+  web:
+    environment:
+      AFIME_LITE_SEARCH: "1"

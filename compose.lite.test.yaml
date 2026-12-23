@@ -1,0 +1,7 @@
+# Only for the isolated CI project with disposable volumes.
+networks:
+  default:
+    internal: true
+services:
+  web:
+    ports: !reset []

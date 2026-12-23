@@ -1,6 +1,7 @@
 from collections import Counter
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Sum
@@ -10,14 +11,15 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from . import dubs, playback, schedule
-from .models import Anime, AnimeRating, WatchHistory
+from .models import Anime, AnimeRating, LitePlayback, WatchHistory
 
 
 @never_cache
 @login_required
 @require_POST
 def forget(request, pk):
-    WatchHistory.objects.filter(user=request.user, pk=pk).delete()
+    model = LitePlayback if settings.LITE else WatchHistory
+    model.objects.filter(user=request.user, pk=pk).delete()
     return redirect("history")
 
 
@@ -25,6 +27,9 @@ def forget(request, pk):
 @login_required
 @require_GET
 def history(request):
+    if settings.LITE:
+        from .lite import library
+        return library(request, history=True)
     zone, auto = schedule.display_timezone(request)
     visits = WatchHistory.objects.filter(user=request.user)
     period = request.GET.get("period", "")

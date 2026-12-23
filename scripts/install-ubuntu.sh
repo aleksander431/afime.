@@ -3,9 +3,11 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Использование: bash afime-ubuntu.run [--directory ПАПКА] [--no-admin] [--rutracker]
+Использование: bash afime-ubuntu.run [--directory ПАПКА] [--no-admin] [--rutracker | --lite [--search]]
 
 По умолчанию afime устанавливается в ~/afime и доступен на 127.0.0.1:8000.
+--lite       Только плеер, история и совместный просмотр.
+--search     Дополнительно включить поиск раздач для Lite.
 --no-admin   Не открывать диалог создания администратора.
 --rutracker  Настроить RuTracker и запустить его фоновое обновление.
 EOF
@@ -19,6 +21,8 @@ fail() {
 install_dir="$HOME/afime"
 create_admin=1
 profile=()
+requested_mode=
+search=0
 while (( $# )); do
     case "$1" in
         --directory)
@@ -27,11 +31,18 @@ while (( $# )); do
             shift 2
             ;;
         --no-admin) create_admin=0; shift ;;
-        --rutracker) profile=(--profile rutracker); shift ;;
+        --lite) [[ -z $requested_mode ]] || fail 'Выберите один режим.'; requested_mode=lite; shift ;;
+        --search) search=1; shift ;;
+        --rutracker) [[ -z $requested_mode ]] || fail 'Выберите один режим.'; requested_mode=rutracker; shift ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; fail "Неизвестный параметр: $1" ;;
     esac
 done
+
+if (( search )); then
+    [[ $requested_mode == lite ]] || fail '--search используется вместе с --lite.'
+    requested_mode=lite-search
+fi
 
 . /etc/os-release
 [[ ${ID:-} == ubuntu ]] || fail 'Этот пакет предназначен для Ubuntu.'
@@ -120,10 +131,21 @@ if [[ ! -f "$root/.env" ]]; then
     mv -T -- "$staging/.env" "$root/.env"
 fi
 
+if (( ! existing )) && [[ -z $requested_mode && ! -f "$root/releases/.state-$project" && -t 0 && -t 1 ]]; then
+    echo '1. Full — каталог, плеер и совместный просмотр'
+    echo '2. Lite — плеер, история и совместный просмотр'
+    echo '3. Lite с поиском раздач'
+    read -rp 'Выберите режим [1] ' choice
+    case "$choice" in
+        ""|1) ;; 2) requested_mode=lite ;; 3) requested_mode=lite-search ;;
+        *) fail 'Неизвестный режим.' ;;
+    esac
+fi
 source "$release/scripts/release-state.sh"
 if [[ -n $db ]]; then existing=1; fi
 
 compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" "${profile[@]}")
+configure_lite
 if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAPI:-auto} != off ]]; then
     AFIME_RENDER_GID=$(stat -c %g /dev/dri/renderD128)
     export AFIME_RENDER_GID

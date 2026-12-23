@@ -1,5 +1,5 @@
 {% extends "accounts/base.html" %}
-{% block title %}Вход · Anime Tracker{% endblock %}
+{% block title %}Вход · {% if lite %}afime Lite{% else %}Anime Tracker{% endif %}{% endblock %}
 {% block content %}
   <h1>Вход</h1>
   <form method="post">

@@ -464,3 +464,20 @@ class CastReport(models.Model):
     audio = models.CharField(max_length=16)
     quality = models.CharField(max_length=8)
     steps = models.JSONField(default=list)
+
+
+class LitePlayback(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    info_hash = models.CharField(max_length=40)
+    file_index = models.PositiveIntegerField()
+    file_name = models.TextField()
+    position_seconds = models.PositiveIntegerField(default=0)
+    duration_seconds = models.PositiveIntegerField(default=0)
+    finished = models.BooleanField(default=False)
+    playback_run = models.PositiveBigIntegerField(default=0)
+    playback_sequence = models.PositiveBigIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "info_hash", "file_index"], name="lite_user_file")]
+        indexes = [models.Index(fields=["user", "-updated_at"], name="lite_recent")]

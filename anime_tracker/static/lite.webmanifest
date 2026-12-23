@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "afime Lite",
+  "short_name": "afime Lite",
+  "lang": "ru",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#11191c",
+  "theme_color": "#182327",
+  "scope": "/",
+  "icons": [
+    {"src": "/static/afime-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/static/afime-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/static/afime-mark.svg", "sizes": "any", "type": "image/svg+xml"}
+  ],
+  "shortcuts": [
+    {"name": "Плеер", "url": "/player/magnet/"},
+    {"name": "Смотрим вместе", "url": "/together/"},
+    {"name": "История просмотра", "url": "/history/"}
+  ]
+}

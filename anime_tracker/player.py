@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from time import time
 from uuid import uuid4
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
@@ -234,7 +235,12 @@ def magnet(request):
     if request.method != "POST":
         return page(request, **form_context)
 
-    release = manual_release(request.POST.get("magnet", ""))
+    if settings.LITE and "resume" in request.POST:
+        from .models import LitePlayback
+        saved = get_object_or_404(LitePlayback, user=request.user, pk=positive_id(request.POST["resume"]))
+        release = manual_release(f"magnet:?xt=urn:btih:{saved.info_hash}")
+    else:
+        release = manual_release(request.POST.get("magnet", ""))
     if not release:
         return page(
             request, status=400, error="Вставьте magnet-ссылку с хешем BitTorrent (btih).", **form_context,
@@ -366,6 +372,8 @@ def select(request):
         "viewing": viewing,
         "use_saved_file": bool(viewing and viewing["episode"] and request.user.is_authenticated),
     }
+    if settings.LITE:
+        torrent["magnet_mode"] = True
     if previous:
         torrent["previous"] = previous
     player_context.save(request, "torrent", torrent)

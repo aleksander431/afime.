@@ -57,6 +57,7 @@ if [[ ! -f "$release/compose.yaml" ]]; then
 fi
 
 compose=("${docker_command[@]}" compose --env-file "$root/.env" -f "$release/compose.yaml" -p "$project" "${profile[@]}")
+configure_lite
 if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAPI:-auto} != off ]]; then
     AFIME_RENDER_GID=$(stat -c %g /dev/dri/renderD128)
     export AFIME_RENDER_GID

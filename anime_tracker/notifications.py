@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import Http404, JsonResponse
@@ -18,6 +19,8 @@ def unread_for(user):
 
 
 def navigation(request):
+    if settings.LITE:
+        return {"lite": True, "lite_search": settings.LITE_SEARCH}
     if request.user.is_authenticated:
         return {"unread_notice_count": unread_for(request.user).count()}
     return {}

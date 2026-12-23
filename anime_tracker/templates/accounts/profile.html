@@ -1,6 +1,6 @@
 {% extends "accounts/base.html" %}
 {% load static %}
-{% block title %}Мой аккаунт · Anime Tracker{% endblock %}
+{% block title %}Мой аккаунт · {% if lite %}afime Lite{% else %}Anime Tracker{% endif %}{% endblock %}
 {% block body_class %}account-page{% endblock %}
 {% block extra_head %}
   <link rel="stylesheet" href="{% static 'profile.css' %}">
@@ -11,7 +11,7 @@
     <div>
       <h1>Мой аккаунт</h1>
       <p>{{ user.get_username }}</p>
-      <a href="{% url 'history' %}">История и статистика</a>
+      <a href="{% url 'history' %}">История{% if not lite %} и статистика{% endif %}</a>
       <a href="{% url 'tv' %}">Режим ТВ</a>
     </div>
     <form class="account-logout" method="post" action="{% url 'logout' %}">
@@ -31,7 +31,7 @@
   {% endfor %}
 
   <div class="account-layout">
-    <div class="account-settings">
+    {% if not lite %}<div class="account-settings">
       <section class="account-panel" aria-labelledby="playback-settings">
         <h2 id="playback-settings">Просмотр</h2>
         <form method="post" action="{% url 'playback-preference' %}">
@@ -97,17 +97,17 @@
       </section>
     </div>
 
-    <div class="account-tools">
+    {% endif %}<div class="account-tools">
       <section class="account-panel" data-install-panel aria-labelledby="install-heading">
         <h2 id="install-heading">Установка afime</h2>
         <p class="account-hint" data-install-help>На Android выберите «Установить приложение» в меню браузера. На iPhone откройте в Safari «Поделиться» → «На экран Домой».</p>
         <button class="account-save" type="button" data-install hidden>Установить приложение</button>
       </section>
-      <section class="account-panel" aria-labelledby="account-data-heading">
+      {% if not lite %}<section class="account-panel" aria-labelledby="account-data-heading">
         <h2 id="account-data-heading">Мои данные</h2>
         <a class="account-link" href="{% url 'account-data' %}">Экспорт и восстановление данных <span aria-hidden="true">›</span></a>
       </section>
-      {% if user.is_staff %}
+      {% endif %}{% if user.is_staff %}
         <section class="account-panel" aria-labelledby="account-admin-heading">
           <h2 id="account-admin-heading">Администрирование</h2>
           <p class="account-hint">afime · версия {{ app_version }}</p>

@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth import SESSION_KEY, get_user_model, logout
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import SetPasswordForm, UserCreationForm
 from django.db import IntegrityError, transaction
@@ -91,6 +92,8 @@ class LoginThrottleMiddleware:
 @login_required
 @require_safe
 def profile(request):
+    if settings.LITE:
+        return render(request, "accounts/profile.html", {"app_version": __version__})
     form = CalendarTimezoneForm(initial={"zone": saved_timezone(request.user)})
     return profile_page(request, form)
 

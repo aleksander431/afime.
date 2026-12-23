@@ -1,0 +1,6 @@
+<form class="player-search" action="{% url 'player' %}" method="get">
+  <input type="hidden" name="source" value="rutracker">
+  <label for="ru-query">Поиск на RuTracker</label>
+  <input type="search" id="ru-query" name="q" placeholder="Фильм или сериал" value="{{ query }}" maxlength="200" required>
+  <button type="submit">Найти</button>
+</form>

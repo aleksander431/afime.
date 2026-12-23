@@ -41,6 +41,38 @@ class LiteTests(TestCase):
         self.assertEqual([item.service for item in integrations.endpoints()], ["jacred", "torrserver"])
         self.assertEqual(self.client.get("/catalog/").status_code, 404)
 
+    @override_settings(RUTRACKER_SESSION="example")
+    @patch.object(media_services.opener, "open")
+    def test_manual_rutracker(self, fetch):
+        self.assertContains(self.client.get("/player/magnet/"), "Поиск на RuTracker")
+        path = "/player/?source=rutracker"
+        self.client.get(path)
+        fetch.assert_not_called()
+        response = fetch.return_value.__enter__.return_value
+        response.headers.get_content_charset.return_value = "windows-1251"
+        response.read.return_value = (
+            '<tr><td><a data-topic_id="123">Тест <b>1080p</b></a></td>'
+            '<td data-ts_text="10737418240"></td><td data-ts_text="42"></td></tr>'
+            '<tr><td><a data-topic_id="456">Другой фильм</a></td></tr>'
+        ).encode("cp1251")
+        page = self.client.get(path + "&q=test")
+        self.assertContains(page, "Тест 1080p")
+        self.assertContains(page, "Размер неизвестен", count=1)
+        from django.template.defaultfilters import filesizeformat
+        self.assertContains(page, filesizeformat(10737418240))
+        self.assertNotContains(page, "data-details-url")
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(fetch.call_args.args[0].get_header("Cookie"), "bb_session=example")
+        key = next(iter(page.context["releases"]))
+        self.assertEqual(page.context["releases"][key]["seeders"], 42)
+        response.read.return_value = b'{"result":{"123":{"info_hash":"' + INFO_HASH.encode() + b'"}}}'
+        result = self.client.post("/player/select/" + page.context["scope"], {"release": key})
+        self.assertEqual(result.status_code, 302)
+        self.assertIsNone(fetch.call_args.args[0].get_header("Cookie"))
+        self.assertEqual(self.add.call_args.args[0]["link"], "magnet:?xt=urn:btih:" + INFO_HASH)
+        response.read.return_value = b'<input name="login_password">'
+        self.assertContains(self.client.get(path + "&q=test"), "требует входа")
+
     def test_room_guest_and_revocation(self):
         invitations = reverse("room-invitations")
         self.client.post(invitations, {"minutes": 60})

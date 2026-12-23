@@ -22,11 +22,16 @@
                value="{{ magnet_link|default:'' }}" maxlength="{{ magnet_max_length }}" autocomplete="off" spellcheck="false" required>
         <button type="submit">Открыть</button>
       </form>
+      {% include "player/rutracker.html" %}
       {% if lite and lite_search %}<p><a href="{% url 'player' %}">Поиск раздач</a></p>{% endif %}
       {% if magnet_file %}<p class="watch-file">Последний файл — {{ magnet_file }}{% if magnet_position %} · {{ magnet_position }}{% endif %}</p>{% endif %}
     {% else %}
       <p><a class="player-back" href="{% url 'player-magnet' %}">← Открыть другую magnet-ссылку</a></p>
     {% endif %}
+  {% elif direct %}
+    <h1>RuTracker</h1>
+    {% include "player/rutracker.html" %}
+    <p><a href="{% url 'player-magnet' %}">Открыть magnet-ссылку</a></p>
   {% else %}
     <h1>Поиск раздач</h1>
     <form class="player-search" action="{% url 'player' %}" method="get">
@@ -34,6 +39,7 @@
       <input name="q" id="query" value="{{ query }}" maxlength="200" required>
       <button class="icon-action icon-primary" aria-label="Найти" title="Найти">{% include "icon.html" with icon="search" only %}</button>
     </form>
+    <p><a href="{% url 'player' %}?source=rutracker&amp;q={{ query|urlencode }}">Поиск на RuTracker</a></p>
   {% endif %}
   {% if error %}
     <p class="catalog-notice" role="alert">{{ error }}

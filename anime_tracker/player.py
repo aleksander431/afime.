@@ -13,7 +13,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from . import (
     dubs, episodes, magnet_playback, media_services, mkv_player, playback,
-    player_context, preferences, release_search, rutracker_details, source_choice,
+    player_context, preferences, release_search, rutracker_details, rutracker_search, source_choice,
 )
 from .media_services import MediaServiceError
 from .models import Anime, ProgressState
@@ -208,6 +208,18 @@ def retry_source(request):
 @require_GET
 @player_context.scoped
 def search(request):
+    if request.GET.get("source") == "rutracker":
+        query = request.GET.get("q", "").strip()
+        context = {"direct": True, "query": query}
+        if not query:
+            return page(request, **context)
+        if len(query) > 200:
+            return page(request, status=400, error="Введите до 200 символов.", **context)
+        try:
+            rows = rutracker_search.search(query)
+        except MediaServiceError as error:
+            return page(request, error=str(error), **context)
+        return search_results(request, rows, False, **context)
     query = request.GET.get("q", "").strip()
     if not query:
         return page(request)
@@ -351,10 +363,13 @@ def select(request):
             "index": current_file,
         }
     try:
+        if release.get("direct_topic"):
+            release = rutracker_search.resolve(release)
         info_hash = media_services.add_release(release)
     except MediaServiceError as error:
         return page(
             request, status=502, viewing=viewing, error=str(error),
+            direct=bool(release.get("direct_topic")), query=results.get("query"),
             return_to_file=current_file if current_file in current.get("files", {}) else None,
             return_to_previous=bool(current.get("previous")),
         )

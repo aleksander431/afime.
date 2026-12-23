@@ -16,6 +16,7 @@
       </form>
       <div class="lite-actions">
         <a href="{% url 'watch-room' %}">{% include "icon.html" with icon="user-plus" only %}Смотреть вместе</a>
+        <a href="{% url 'player' %}?source=rutracker">{% include "icon.html" with icon="search" only %}RuTracker</a>
         {% if lite_search %}<a href="{% url 'player' %}">{% include "icon.html" with icon="search" only %}Поиск раздач</a>{% endif %}
       </div>
     </section>

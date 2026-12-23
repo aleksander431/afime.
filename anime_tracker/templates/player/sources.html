@@ -28,6 +28,7 @@
             <strong class="release-title">{{ release.title }}</strong>
             {% if release.indexer or release.seeders is not None or release.quality or release.season_match or release.episode_match %}
               <span class="release-meta">
+                {% if release.direct_topic %}<span>{% if release.size_bytes %}{{ release.size_bytes|filesizeformat }}{% else %}Размер неизвестен{% endif %}</span>{% endif %}
                 {% if release.quality %}<span>{{ release.quality }}</span>{% endif %}
                 {% if release.indexer %}<span>{{ release.indexer }}</span>{% endif %}
                 {% if release.seeders is not None %}<span>Раздающих: {{ release.seeders }}</span>{% endif %}

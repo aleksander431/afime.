@@ -13,6 +13,7 @@ AFIME_MODE = os.environ.get("AFIME_MODE", "full")
 if AFIME_MODE not in ("full", "lite"):
     raise ImproperlyConfigured("AFIME_MODE must be full or lite")
 LITE = AFIME_MODE == "lite"
+RUTRACKER_SESSION = os.environ.get("RUTRACKER_SESSION", "")
 LITE_SEARCH = os.environ.get("AFIME_LITE_SEARCH") == "1"
 JACRED_URL = os.environ.get("JACRED_URL", "http://jacred:9117").rstrip("/")
 JACRED_API_KEY = os.environ.get("JACRED_API_KEY", "")

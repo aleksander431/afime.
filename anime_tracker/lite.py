@@ -29,6 +29,10 @@ class ModeMiddleware(MiddlewareMixin):
             return
         if settings.LITE_SEARCH and name in SEARCH:
             return
+        if name == "player-select" and request.method == "POST":
+            return
+        if name == "player" and request.GET.get("source") == "rutracker":
+            return
         if name == "player":
             return redirect("player-magnet")
         raise Http404

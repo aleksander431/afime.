@@ -835,3 +835,8 @@ afime-strip[compact] .strip-forward { right: 0; }
 @media (min-width: 49.01rem) {
   .catalog-filter-sidebar { max-height: calc(100dvh - 2rem); overflow-y: auto; scrollbar-width: thin; }
 }
+
+.room-hits { display: grid; gap: .45rem; max-height: min(45vh, 26rem); overflow-y: auto; }
+.room-hits button { display: grid; gap: .4rem; text-align: left; white-space: normal; overflow-wrap: anywhere; background: var(--surface); color: inherit; border: 1px solid var(--line); }
+.room-hits button:hover, .room-hits button:focus-visible { border-color: var(--accent); }
+.room-hits small { color: var(--accent); }

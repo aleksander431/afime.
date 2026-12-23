@@ -5,6 +5,7 @@ from uuid import uuid4
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core import signing
 from django.db import transaction
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
@@ -13,7 +14,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from . import media_services, mkv_player, playback, player, preferences, room_access
+from . import media_services, mkv_player, playback, player, preferences, room_access, rutracker_search
 from .models import RoomInvitation, WatchRoom, WatchRoomPresence
 
 
@@ -186,8 +187,39 @@ def command(request):
 @never_cache
 @login_required
 @require_POST
+def search(request):
+    query = request.POST.get("q", "").strip()
+    rows = []
+    error = ""
+    if not 1 <= len(query) <= 200:
+        error = "Введите название длиной до 200 символов."
+    else:
+        try:
+            rows = rutracker_search.search(query)
+        except media_services.MediaServiceError as exc:
+            error = str(exc)
+    for row in rows:
+        row["ticket"] = signing.dumps([row["direct_topic"], row["title"]],
+                                      salt=f"room-search:{request.user.pk}")
+    return render(request, "watch_room/results.html", {"rows": rows, "error": error})
+
+
+@never_cache
+@login_required
+@require_POST
 def prepare(request):
-    release = player.manual_release(request.POST.get("magnet", ""))
+    if "ticket" in request.POST:
+        try:
+            topic, title = signing.loads(request.POST["ticket"], salt=f"room-search:{request.user.pk}", max_age=600)
+            release = rutracker_search.resolve({"direct_topic": topic, "title": title})
+        except signing.BadSignature:
+            messages.error(request, "Выдача устарела. Повторите поиск.")
+            return redirect("watch-room")
+        except media_services.MediaServiceError as error:
+            messages.error(request, str(error))
+            return redirect("watch-room")
+    else:
+        release = player.manual_release(request.POST.get("magnet", ""))
     if not release:
         messages.error(request, "Вставьте magnet-ссылку с хешем BitTorrent (btih).")
         return redirect("watch-room")

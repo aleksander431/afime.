@@ -73,6 +73,28 @@ class LiteTests(TestCase):
         response.read.return_value = b'<input name="login_password">'
         self.assertContains(self.client.get(path + "&q=test"), "требует входа")
 
+    @patch("anime_tracker.rutracker_search.resolve")
+    @patch("anime_tracker.rutracker_search.search")
+    def test_room_search_full_and_lite(self, search, resolve):
+        search.return_value = [{"title": "Фильм", "direct_topic": "123", "size_bytes": 1024, "seeders": 4}]
+        resolve.return_value = {"title": "Фильм", "link": MAGNET}
+        other = Client()
+        other.force_login(get_user_model().objects.create_user(username="other"))
+        for lite in (True, False):
+            with self.settings(LITE=lite):
+                self.assertContains(self.client.get("/together/"), "Поиск на RuTracker")
+                self.assertContains(self.client.get("/player/magnet/"), "Поиск на RuTracker")
+                response = self.client.post("/together/search/", {"q": "Фильм"})
+                self.assertContains(response, "Фильм")
+                self.assertContains(response, "Раздающих: 4")
+                ticket = response.context["rows"][0]["ticket"]
+                other.post("/together/prepare/", {"ticket": ticket})
+                resolve.assert_not_called()
+                self.client.post("/together/prepare/", {"ticket": ticket})
+                resolve.assert_called_once()
+                resolve.reset_mock()
+                self.assertIn("watch_room_candidate", self.client.session)
+
     def test_room_guest_and_revocation(self):
         invitations = reverse("room-invitations")
         self.client.post(invitations, {"minutes": 60})

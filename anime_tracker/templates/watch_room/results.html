@@ -1,0 +1,15 @@
+{% if error %}
+  <p role="alert">{{ error }}</p>
+{% elif rows %}
+  <form method="post" action="{% url 'watch-room-prepare' %}" class="room-hits">
+    {% csrf_token %}
+    {% for row in rows %}
+      <button name="ticket" value="{{ row.ticket }}">
+        <strong>{{ row.title }}</strong>
+        <small>{% if row.size_bytes %}{{ row.size_bytes|filesizeformat }}{% else %}Размер неизвестен{% endif %}{% if row.seeders is not None %} · Раздающих: {{ row.seeders }}{% endif %}</small>
+      </button>
+    {% endfor %}
+  </form>
+{% else %}
+  <p>Раздач не найдено. Попробуйте другое название.</p>
+{% endif %}

@@ -52,6 +52,13 @@
         {% endif %}
         <details class="room-release" {% if not token and not has_candidate %}open{% endif %}>
           <summary>{% if token or has_candidate %}Сменить раздачу{% else %}Добавить раздачу{% endif %}</summary>
+          <form class="room-source" id="room-search" method="post" action="{% url 'watch-room-search' %}">
+            {% csrf_token %}
+            <label for="room-query">Поиск на RuTracker</label>
+            <input id="room-query" name="q" type="search" placeholder="Фильм или сериал" maxlength="200" required>
+            <button>Найти</button>
+          </form>
+          <div id="room-results" aria-live="polite"></div>
           <form class="room-source" method="post" action="{% url 'watch-room-prepare' %}">
             {% csrf_token %}
             <label for="room-magnet">Magnet-ссылка</label>

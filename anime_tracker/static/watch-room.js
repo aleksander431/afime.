@@ -510,3 +510,24 @@
     pollPresence();
   });
 })();
+
+document.getElementById("room-search")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  if (button.disabled) return;
+  const results = document.getElementById("room-results");
+  button.disabled = true;
+  results.textContent = "Ищем на RuTracker…";
+  try {
+    const response = await fetch(form.action, {
+      method: "POST", body: new FormData(form), redirect: "error", signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw new Error();
+    results.innerHTML = await response.text();
+  } catch {
+    results.textContent = "Поиск не удался. Повторите попытку.";
+  } finally {
+    button.disabled = false;
+  }
+});

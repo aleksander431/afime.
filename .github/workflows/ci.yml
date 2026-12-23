@@ -57,6 +57,11 @@ jobs:
             /opt/afime/jacred-cron-job knaben-parse /cron/knaben/parse 900
           '
           docker build -f jacred.Dockerfile -t afime-jacred .
+          docker run -d --network none --name jacred-test afime-jacred
+          trap 'docker rm -fv jacred-test' EXIT
+          timeout 90 bash -c 'until docker exec jacred-test curl -fsS http://127.0.0.1:9117/health >/dev/null; do sleep 3; done'
+          docker exec jacred-test sh -ec 'test -s /app/wwwroot/index.html && test -w /app/config && test -w /app/Data'
+          docker exec -i jacred-test sh -s < scripts/configure-rutracker.sh
       - run: python -m unittest discover -s scripts -p 'test_refresh.py'
 
   postgres:

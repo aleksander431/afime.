@@ -28,7 +28,7 @@
       <h2 id="rutracker">RuTracker</h2>
       <div style="padding:1rem;max-width:48rem">
         <strong>{% if ru.source == "admin" %}Сессия сохранена в админке{% elif ru.source == "env" %}Сессия из .env{% elif ru.source == "error" %}Ошибка чтения сессии{% else %}Сессия не настроена{% endif %}</strong>
-        · FlareSolverr {{ ru.solver|yesno:"включён,выключен" }}
+        · FlareSolverr {{ ru.solver|yesno:"включён,выключен" }}{% if solver_health %} · {{ solver_health }}{% endif %}
         {% if ru.last.expired %}<p class="errornote">RuTracker запросил вход. Обновите сессию и проверьте поиск.</p>{% endif %}
         <p role="status">{% if ru.last %}{{ ru.last.at|date:"d.m.Y H:i:s" }} · {{ ru.last.message|default:"Поиск доступен" }}{% else %}Поиск ещё не проверен{% endif %}</p>
         <form method="post" action="{% url 'admin:tracker-session' %}">
@@ -65,15 +65,19 @@
               <th>{{ item.name }}</th>
               <td>{{ item.count|default_if_none:"—" }}</td>
               <td>
+                {% if item.name == "rutracker" and item.scheduled %}
+                  {% if item.completed %}Последнее подтверждение JacRed<br>{% else %}<strong>Обновление индекса ещё не подтверждено</strong><br>{% endif %}
+                {% endif %}
                 {{ item.completed|date:"d.m.Y H:i T"|default:"—" }}
                 {% if item.events %}
                   <details><summary>История обновлений</summary>
                     {% for date, label in item.events %}<div>{{ date|date:"d.m.Y H:i T" }} · {{ label }}</div>{% endfor %}
                   </details>
                 {% endif %}
-                {% if item.stale %}<strong style="color:var(--error-fg)">Больше суток без подтверждения</strong>{% endif %}
+                {% if item.stale %}<strong style="color:var(--error-fg)">Больше суток без подтверждения. Индекс может быть устаревшим</strong>{% endif %}
                 {% if item.phase and not item.paused %}<br>{{ item.phase }}
                   {% if item.failures %} · ошибок подряд {{ item.failures }}{% endif %}
+                  {% if item.failures >= 3 and item.phase and item.cooldown %}<br>Автоматическая пауза после ошибок{% endif %}
                   {% if item.retry %}<br>Следующая проверка {{ item.retry|date:"d.m.Y H:i T" }}{% endif %}
                 {% endif %}
               </td>

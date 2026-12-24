@@ -26,6 +26,16 @@ class TrackerAdminTests(TestCase):
         self.url = reverse("admin:tracker-session")
         self.fetch = self.enterContext(patch.object(media_services.opener, "open"))
 
+    def test_solver_health_is_independent_of_search(self):
+        self.fetch.return_value.__enter__.return_value.read.return_value = b'{"version":"3.5.2"}'
+        self.assertContains(self.client.get(self.page), "API отвечает")
+        self.fetch.side_effect = TimeoutError()
+        self.assertContains(self.client.get(self.page), "API недоступен")
+        with self.settings(RUTRACKER_SOLVER=False):
+            self.fetch.reset_mock()
+            self.client.get(self.page)
+            self.fetch.assert_not_called()
+
     def test_secret_and_access(self):
         self.assertEqual(self.client.get(self.url).status_code, 405)
         self.client.post(self.url, {"action": "save", "session": "bb_session=bad; other=value"})

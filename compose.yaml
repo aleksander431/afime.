@@ -107,6 +107,7 @@ services:
   flaresolverr:
     image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
     profiles: [rutracker, solver]
+    mem_limit: ${AFIME_SOLVER_MEMORY:-1536m}
     restart: unless-stopped
     environment:
       LOG_LEVEL: "error"
@@ -121,7 +122,7 @@ services:
     init: true
     command: ["python", "/opt/afime/rutracker_refresh.py"]
     environment:
-      RUTRACKER_REFRESH_INTERVAL_SECONDS: ${RUTRACKER_REFRESH_INTERVAL_SECONDS:-3600}
+      RUTRACKER_REFRESH_INTERVAL_SECONDS: ${RUTRACKER_REFRESH_INTERVAL_SECONDS:-43200}
       RUTRACKER_ARCHIVE_REFRESH_INTERVAL_SECONDS: ${RUTRACKER_ARCHIVE_REFRESH_INTERVAL_SECONDS:-86400}
     volumes:
       - refresh_control:/control:ro

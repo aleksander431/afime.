@@ -18,10 +18,10 @@ class SchedulerTests(unittest.TestCase):
         self.stop = Event()
 
     def run_cycle(self):
-        jobs.run_cycle(self.stop, self.state, 3600, 86400)
+        jobs.run_cycle(self.stop, self.state, 43200, 86400)
 
     def test_timeout_stops_batch_preserves_success_and_backs_off(self):
-        for delay in (900, 1800, 3600, 3600):
+        for delay in (43200, 43200, 86400, 86400):
             self.state["next"] = 0
             self.request.reset_mock()
             self.request.side_effect = ['{"jobs":[]}', TimeoutError()]
@@ -55,10 +55,22 @@ class SchedulerTests(unittest.TestCase):
         self.run_cycle()
         self.assertEqual(self.state["phase"], "failed")
 
+    def test_upgrade_and_restart_keep_deadline(self):
+        self.state.update(phase="failed", updated=9000, next=9900, failures=3)
+        jobs.restore_schedule(self.state, 43200)
+        self.assertEqual(self.state["next"], 95400)
+        self.run_cycle()
+        self.request.assert_not_called()
+        self.state.update(phase="checking", next=50000)
+        jobs.restore_schedule(self.state, 43200)
+        self.assertEqual(self.state["phase"], "interrupted")
+        self.assertEqual(self.state["next"], 50000)
+
     def test_complete_cycle_and_archive(self):
         self.request.side_effect = ['{"jobs":[]}'] + [f"{n} - 0 - True" for n in jobs.ANIME_FORUMS] + [
             "ok", '{"jobs":[]}', "ok", '{"jobs":[]}', "ok"]
         self.run_cycle()
+        self.assertEqual(self.state["next"], 53200)
         self.assertEqual(self.state["success"], 10000)
         self.assertEqual(self.state["archive_due"], 96400)
         self.assertIn("1391", self.request.call_args.args[0])

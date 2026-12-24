@@ -125,12 +125,16 @@ def publish(state, phase, **changes):
 
 
 def run_cycle(stopping, state, interval, archive_interval):
-    if paused(stopping):
+    if stopping.is_set():
+        return
+    if PAUSE.exists():
         publish(state, "paused")
         return
     if state.get("next", 0) > time():
         return
-    publish(state, "checking")
+    started = int(time())
+    due = started + interval
+    publish(state, "checking", next=due)
     try:
         if archive_jobs() & {"ParseAllTask", "UpdateTasksParse"}:
             publish(state, "busy", next=int(time()) + 300)
@@ -139,17 +143,21 @@ def run_cycle(stopping, state, interval, archive_interval):
     except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
         logger.warning("Ошибка проверки JacRed (%s)", error_label(error))
         ok = False
-    if paused(stopping):
+    if stopping.is_set():
+        return
+    if PAUSE.exists():
         publish(state, "paused")
         return
     now = int(time())
     if not ok:
         failures = state.get("failures", 0) + 1
-        delay = 900 * 2 ** min(failures - 1, 2)
-        publish(state, "failed", failures=failures, next=now + delay)
+        if failures >= 3:
+            due = max(due, now + 86400)
+        delay = max(0, due - now)
+        publish(state, "failed", failures=failures, next=due)
         logger.warning("Обновление не подтверждено. Повтор через %s сек.", delay)
         return
-    publish(state, "ok", success=now, failures=0, next=now + interval)
+    publish(state, "ok", success=now, failures=0, next=due)
     # Do not start expensive archive tasks while the latest listings are unavailable.
     if state.get("archive_due", 0) <= now and not paused(stopping):
         try:
@@ -159,14 +167,30 @@ def run_cycle(stopping, state, interval, archive_interval):
             logger.warning("Ошибка запуска полного обхода RuTracker (%s)", error_label(error))
 
 
+def restore_schedule(state, interval):
+    phase = state.get("phase")
+    if phase in ("failed", "ok", "checking") and state.get("updated"):
+        if state.get("interval") != interval:
+            delay = max(interval, 86400) if state.get("failures", 0) >= 3 else interval
+            state["next"] = state["updated"] + delay
+        if phase == "checking":
+            phase = "interrupted"
+        if state.get("interval") != interval or phase != state["phase"]:
+            publish(state, phase, interval=interval)
+    state["interval"] = interval
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    interval = int(os.environ.get("RUTRACKER_REFRESH_INTERVAL_SECONDS", "3600"))
+    interval = int(os.environ.get("RUTRACKER_REFRESH_INTERVAL_SECONDS", "43200"))
     if interval <= 0:
         raise SystemExit("RUTRACKER_REFRESH_INTERVAL_SECONDS должен быть положительным числом")
     archive_interval = int(os.environ.get("RUTRACKER_ARCHIVE_REFRESH_INTERVAL_SECONDS", "86400"))
     if archive_interval <= 0:
         raise SystemExit("RUTRACKER_ARCHIVE_REFRESH_INTERVAL_SECONDS должен быть положительным числом")
+    # Older installers wrote the former hourly default into .env.
+    if interval == 3600:
+        interval = 43200
     stopping = Event()
     for signum in (SIGINT, SIGTERM):
         signal(signum, lambda *_: stopping.set())
@@ -174,6 +198,7 @@ def main():
         state = json.loads(REPORT.read_text(encoding="utf8"))
     except (FileNotFoundError, ValueError):
         state = {}
+    restore_schedule(state, interval)
     while not stopping.is_set():
         if paused(stopping):
             if state.get("phase") != "paused":

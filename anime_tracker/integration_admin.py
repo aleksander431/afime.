@@ -21,6 +21,16 @@ from . import refresh_admin, rutracker_search, tracker_session
 from .models import ServerSample, SyncState
 
 
+def solver_health():
+    try:
+        data = media_services.get_json("http://flaresolverr:8191/", "FlareSolverr", timeout=2, max_bytes=4096)
+    except media_services.MediaServiceError:
+        return "API недоступен"
+    if isinstance(data, dict) and data.get("version"):
+        return "API отвечает"
+    return "Неожиданный ответ API"
+
+
 class TrackerAdminSite(AdminSite):
     index_template = "admin/tracker_index.html"
 
@@ -132,4 +142,5 @@ class TrackerAdminSite(AdminSite):
             "sync_states": [] if settings.LITE else SyncState.objects.order_by("name"),
             "rows": rows,
             "schedule": refresh_admin.dashboard(rows),
+            "solver_health": solver_health() if request.user.is_superuser and settings.RUTRACKER_SOLVER else "",
         })

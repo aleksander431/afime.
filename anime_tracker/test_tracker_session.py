@@ -43,9 +43,11 @@ class TrackerAdminTests(TestCase):
         self.client.post(self.url, {"action": "save", "session": "private-token"})
         self.assertEqual(tracker_session.current(), ("private-token", "admin"))
         self.fetch.assert_not_called()
+        self.fetch.return_value.__enter__.return_value.read.return_value = b'{"version":"3.5.2"}'
         for lite in (True, False):
             with self.settings(LITE=lite):
                 page = self.client.get(self.page)
+                self.fetch.assert_called_with("http://flaresolverr:8191/", timeout=2)
                 self.assertContains(page, "Сессия сохранена")
                 self.assertNotContains(page, "private-token")
                 self.assertNotContains(page, "env-example")

@@ -17,7 +17,7 @@ ARCHIVE_HASH = b"@AFIME_ARCHIVE_SHA256@"
 ARCHIVE_END = b"\n__AFIME_ARCHIVE_END__\n"
 FILES = (
     ".dockerignore", ".env.example", "compose.yaml", "compose.vaapi.yaml", "compose.lite.yaml", "compose.search.yaml", "compose.solver.yaml", "Dockerfile", "jacred.Dockerfile",
-    "torrserver.Dockerfile", "manage.py", "requirements.txt", "scripts/update-ubuntu.sh",
+    "rutracker.Dockerfile", "scripts/JacredLog.cs", "torrserver.Dockerfile", "manage.py", "requirements.txt", "scripts/update-ubuntu.sh",
     "scripts/release-state.sh", "scripts/postgres-backup.sh",
     "scripts/configure-rutracker.sh", "scripts/rutracker_refresh.py", "scripts/jacred-cron-job.sh", "scripts/jacred-schedule.sh",
     "scripts/jacred-rutracker-1391.patch",

@@ -66,6 +66,11 @@
               <td>{{ item.count|default_if_none:"—" }}</td>
               <td>
                 {{ item.completed|date:"d.m.Y H:i T"|default:"—" }}
+                {% if item.events %}
+                  <details><summary>История обновлений</summary>
+                    {% for date, label in item.events %}<div>{{ date|date:"d.m.Y H:i T" }} · {{ label }}</div>{% endfor %}
+                  </details>
+                {% endif %}
                 {% if item.stale %}<strong style="color:var(--error-fg)">Больше суток без подтверждения</strong>{% endif %}
                 {% if item.phase and not item.paused %}<br>{{ item.phase }}
                   {% if item.failures %} · ошибок подряд {{ item.failures }}{% endif %}
@@ -137,6 +142,19 @@
               <dd>{{ row.indexed_tracker_count|default_if_none:"—" }}</dd>
             {% endif %}
           </dl>
+          {% if row.events %}
+            <details>
+              <summary>История проверок</summary>
+              <ol style="max-height:18rem;overflow:auto">
+                {% for event in row.events %}
+                  <li>{{ event.date|date:"d.m.Y H:i T" }} · {{ event.label }}
+                    {% if event.detail %} · {{ event.detail }}{% endif %}
+                    {% if event.indexed != None %} · Трекеров с раздачами {{ event.indexed }}{% endif %}
+                  </li>
+                {% endfor %}
+              </ol>
+            </details>
+          {% endif %}
           <details>
             <summary>Как настроить</summary>
             {% if row.service == "shikimori" %}

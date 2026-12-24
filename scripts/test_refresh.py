@@ -33,6 +33,15 @@ class SchedulerTests(unittest.TestCase):
             self.run_cycle()
             self.assertEqual(self.request.call_count, 2)
 
+    def test_report_keeps_last_50_finished_attempts(self):
+        for number in range(55):
+            jobs.publish(self.state, "checking")
+            jobs.publish(self.state, "failed")
+        jobs.publish(self.state, "ok")
+        jobs.publish(self.state, "ok", archive_due=12000)
+        self.assertEqual(len(self.state["events"]), 50)
+        self.assertEqual([e["phase"] for e in self.state["events"][:2]], ["ok", "failed"])
+
     def test_paused_busy_and_unconfirmed(self):
         jobs.PAUSE.touch()
         self.run_cycle()

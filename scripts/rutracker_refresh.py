@@ -115,7 +115,10 @@ def queue_archive_refresh(stopping):
 
 
 def publish(state, phase, **changes):
-    state.update(changes, phase=phase, updated=int(time()))
+    updated = int(time())
+    if phase in ("paused", "ok", "failed", "busy") and state.get("phase") != phase:
+        state["events"] = ([{"at": updated, "phase": phase}] + state.get("events", []))[:50]
+    state.update(changes, phase=phase, updated=updated)
     tmp = REPORT.with_suffix(".tmp")
     tmp.write_text(json.dumps(state), encoding="utf8")
     tmp.replace(REPORT)

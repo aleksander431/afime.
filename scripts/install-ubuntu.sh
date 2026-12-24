@@ -164,9 +164,10 @@ if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAP
 fi
 "${compose[@]}" config --quiet
 if (( existing )); then backup_before_change; fi
+build_changes
 if (( ${#profile[@]} )); then
     echo 'Подготавливаем JacRed для RuTracker.'
-    "${compose[@]}" up -d --build --wait --wait-timeout 240 jacred flaresolverr
+    "${compose[@]}" up -d --no-build --wait --wait-timeout 240 jacred flaresolverr
     rutracker_config=$("${compose[@]}" exec -T jacred sh -s < "$release/scripts/configure-rutracker.sh")
     case "$rutracker_config" in
         restart) "${compose[@]}" restart jacred ;;
@@ -175,7 +176,7 @@ if (( ${#profile[@]} )); then
         *) fail 'Не удалось проверить настройки RuTracker в JacRed.' ;;
     esac
 fi
-"${compose[@]}" up -d --build --wait --wait-timeout 240
+"${compose[@]}" up -d --no-build --wait --wait-timeout 240
 record_release
 for file in postgres-backup.sh release-state.sh update-ubuntu.sh; do
     install -m 700 -- "$release/scripts/$file" "$root/scripts/$file.tmp"

@@ -17,6 +17,7 @@ case "$1" in
         if [[ $* == *service=db* ]]; then
             if [[ ${FAIL:-} != missing ]]; then echo 0123456789abcdef; fi
         elif [[ ${TRACKER:-0} == 1 ]]; then echo abcdef0123456789; fi ;;
+    image) echo "sha256:mock-${*: -1}" ;;
     inspect) echo postgres:16 ;;
     exec)
         echo dump >> "$LOG"
@@ -28,6 +29,7 @@ case "$1" in
         [[ $(cat) == test-archive && ${FAIL:-} != restore ]] ;;
     compose)
         echo "$*" >> "$LOG"
+        if [[ $* == *'config --services'* ]]; then printf '%s\n' web db jacred flaresolverr; fi
         if [[ $* == *' up '* && ${FAIL:-} == up ]]; then exit 1; fi ;;
     *) exit 2 ;;
 esac
@@ -78,4 +80,23 @@ for selected in base lite lite-search rutracker; do
     if [[ $selected != rutracker ]] && grep -q 'profile rutracker' "$LOG"; then exit 1; fi
     [[ $(cat releases/.state-fixture) == "v2 $selected" ]]
 done
+mkdir releases/v2/anime_tracker
+touch releases/v2/{Dockerfile,manage.py,requirements.txt,.dockerignore,jacred.Dockerfile,rutracker.Dockerfile}
+mkdir releases/v2/scripts
+touch releases/v2/scripts/{JacredLog.cs,jacred-rutracker-1391.patch}
+: > "$LOG"
+update v2
+grep -q ' build web jacred$' "$LOG"
+: > "$LOG"
+update v2
+if grep -q ' build ' "$LOG"; then exit 1; fi
+echo change > releases/v2/anime_tracker/player.py
+: > "$LOG"
+update v2
+grep -q ' build web$' "$LOG"
+grep -q ' up -d --no-build' "$LOG"
+echo change > releases/v2/scripts/JacredLog.cs
+: > "$LOG"
+update v2
+grep -q ' build jacred$' "$LOG"
 echo "Update checks passed"

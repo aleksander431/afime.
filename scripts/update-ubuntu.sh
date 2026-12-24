@@ -28,6 +28,7 @@ if [[ ${AFIME_DOCKER_SUDO:-0} == 1 ]]; then
     docker_command=(sudo docker)
 fi
 profile=()
+requested_mode=
 source "$(dirname -- "$0")/release-state.sh"
 tag=${1:-}
 if [[ $tag == --backup-only ]]; then
@@ -69,7 +70,8 @@ if [[ -c /dev/dri/renderD128 && -f "$release/compose.vaapi.yaml" && ${AFIME_VAAP
 fi
 "${compose[@]}" config --quiet
 backup_before_change
-if ! "${compose[@]}" up -d --build --wait --wait-timeout 120; then
+build_changes
+if ! "${compose[@]}" up -d --no-build --wait --wait-timeout 120; then
     echo "Обновление не завершено. Предыдущая версия: $previous. Проверь контейнеры и миграции перед возвратом." >&2
     exit 1
 fi

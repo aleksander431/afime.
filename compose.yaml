@@ -113,7 +113,9 @@ services:
       DISABLE_MEDIA: "true"
 
   rutracker-refresh:
-    image: python:3.12-slim
+    build:
+      context: .
+      dockerfile: rutracker.Dockerfile
     profiles: [rutracker]
     restart: unless-stopped
     init: true
@@ -124,7 +126,6 @@ services:
     volumes:
       - refresh_control:/control:ro
       - refresh_reports:/reports
-      - ./scripts/rutracker_refresh.py:/opt/afime/rutracker_refresh.py:ro
     depends_on:
       jacred:
         condition: service_healthy

@@ -49,6 +49,8 @@ def dashboard(rows):
                  "paused": enabled and (settings.REFRESH_CONTROL / (key + ".paused")).exists()}
         if enabled and key == "rutracker":
             success = stamp(report.get("success"))
+            entry["events"] = [(stamp(e["at"]), PHASES[e["phase"]]) for e in report.get("events", [])
+                               if isinstance(e, dict) and e.get("phase") in PHASES and stamp(e.get("at"))]
             entry.update(completed=success, phase=PHASES.get(report.get("phase")),
                          failures=report.get("failures", 0), retry=stamp(report.get("next")),
                          stale=bool(success and success < now() - timedelta(hours=24)))

@@ -56,6 +56,14 @@ jobs:
             touch /control/knaben.paused
             /opt/afime/jacred-cron-job knaben-parse /cron/knaben/parse 900
           '
+          docker build -f rutracker.Dockerfile -t afime-refresh .
+          docker build -f jacred.Dockerfile --target build -t afime-jacred-sdk .
+          docker run --rm --network none --entrypoint sh -v "$PWD/scripts/test-jacred-logs.cs:/tmp/Program.cs:ro" afime-jacred-sdk -ec '
+            cd /tmp
+            dotnet new console -o check --no-restore
+            cd check
+            cp /src/JacredLog.cs /tmp/Program.cs .
+            dotnet run -p:NuGetAudit=false'
           docker build -f jacred.Dockerfile -t afime-jacred .
           docker run -d --network none --name jacred-test afime-jacred
           trap 'docker rm -fv jacred-test' EXIT
@@ -105,11 +113,17 @@ jobs:
       COMPOSE_PROJECT_NAME: afime-lite-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: d7ed4e1d65ab470649dc30b02f47187a373214db
+          path: dist/previous
+          persist-credentials: false
       - name: Check package and start isolated Lite
         run: |
           python3 scripts/package-ubuntu.py
           bash -n dist/afime-ubuntu.run
-          docker compose up -d --build --wait --wait-timeout 120
+          (cd dist/previous && docker compose up -d --build --wait --wait-timeout 120)
+          bash scripts/test-lite-upgrade.sh
       - name: Verify Lite and measure idle container memory
         run: |
           set -euo pipefail

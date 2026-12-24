@@ -9,6 +9,11 @@ ARG TARGETARCH
 COPY scripts/jacred-rutracker-1391.patch /tmp/jacred-rutracker-1391.patch
 RUN apk add --no-cache nodejs npm
 RUN git apply --check /tmp/jacred-rutracker-1391.patch && git apply /tmp/jacred-rutracker-1391.patch
+COPY scripts/JacredLog.cs /src/JacredLog.cs
+RUN set -eu; \
+    writers="Infrastructure/Parsing/ParserLog.cs Infrastructure/Persistence/FileDB/FileDB.cs"; \
+    sed -i 's/File\.AppendAllText(logPath,/global::JacredLog.Append(logPath,/g' $writers; \
+    test "$(grep -h -c 'global::JacredLog.Append' $writers | awk '{s+=$1} END {print s}')" = 3
 RUN bash ./scripts/build-web-ui.sh
 RUN set -eu; \
     case "$TARGETARCH" in \

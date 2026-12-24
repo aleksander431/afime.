@@ -4,6 +4,7 @@ import socket
 import ssl
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -212,6 +213,11 @@ def snapshots():
                 service=endpoint.service, status=Status.NOT_CONFIGURED if problem else Status.UNCHECKED,
                 detail=problem,
             )
+        row.events = [
+            {**entry, "date": datetime.fromtimestamp(entry["at"], tz=timezone.get_current_timezone()),
+             "label": Status(entry["status"]).label}
+            for entry in row.history
+        ]
         rows.append(row)
     return rows
 
@@ -237,4 +243,8 @@ def check_integrations():
             record.indexed_tracker_count = result.indexed_tracker_count
             if result.tracker_counts is not None:
                 record.tracker_counts = result.tracker_counts
+            record.history = ([{
+                "at": int(checked_at.timestamp()), "status": result.status,
+                "detail": result.detail, "indexed": result.indexed_tracker_count,
+            }] + record.history)[:50]
             record.save()

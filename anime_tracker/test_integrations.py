@@ -154,6 +154,18 @@ class IntegrationTests(TestCase):
         upstream.side_effect = OSError()
         self.assertNotIn("speed", self.client.get(endpoint).json())
 
+    def test_admin_keeps_bounded_check_history(self):
+        self.client.post(self.url)
+        row = IntegrationCheck.objects.get(pk="jacred")
+        row.history *= 50
+        row.save()
+        self.replies["/stats/torrents"] = []
+        self.client.post(self.url)
+        row.refresh_from_db()
+        self.assertEqual(len(row.history), 50)
+        self.assertEqual([event["indexed"] for event in row.history[:2]], [0, 1])
+        self.assertContains(self.client.get(self.url), "История проверок")
+
     def test_admin_get_shows_snapshot_without_calling_services(self):
         response = self.client.get(self.url)
         self.assertContains(response, "Ещё не проверено", count=3)
@@ -185,7 +197,7 @@ class IntegrationTests(TestCase):
         self.assertEqual((jacred.indexer_count, jacred.indexed_tracker_count), (2, 1))
         self.assertEqual(jacred.tracker_counts, {"rutracker": 12, "anidub": 0})
         response = self.client.get(self.url)
-        self.assertContains(response, "Подключено", count=3)
+        self.assertContains(response, "<strong>Подключено</strong>", count=3)
         self.assertNotContains(response, KEY)
         self.assertEqual(self.transport.call_count, 5)
 
@@ -201,7 +213,7 @@ class IntegrationTests(TestCase):
         )
         self.replies["/echo"] = b"<html>Service is alive</html>"
         response = self.client.post(self.url, follow=True)
-        self.assertContains(response, "Недоступно", count=3)
+        self.assertContains(response, "<strong>Недоступно</strong>", count=3)
         self.assertContains(response, "JacRed отклонил ключ API")
         self.assertContains(response, "Shikimori ограничил частоту запросов")
         self.assertContains(response, "API вернул неожиданный ответ")
@@ -215,7 +227,7 @@ class IntegrationTests(TestCase):
     def test_unset_address_and_missing_jacred_key_are_not_configured(self):
         self.replies["/api/v1.0/conf"] = {"jacred": True, "configured": True, "apikey": False}
         response = self.client.post(self.url, follow=True)
-        self.assertContains(response, "Не настроено", count=2)
+        self.assertContains(response, "<strong>Не настроено</strong>", count=2)
         self.assertContains(response, "Укажите TORRSERVER_URL")
         self.assertContains(response, "Для JacRed нужен ключ")
         self.assertEqual(self.transport.call_count, 2)
@@ -226,7 +238,7 @@ class IntegrationTests(TestCase):
         )
         response = self.client.post(self.url, follow=True)
         self.assertContains(response, "Статистика трекеров недоступна")
-        self.assertContains(response, "Подключено", count=3)
+        self.assertContains(response, "<strong>Подключено</strong>", count=3)
         with self.settings(JACRED_URL="http://second-jacred.example.test:9117"):
             response = self.client.get(self.url)
         self.assertContains(response, "Ещё не проверено", count=1)
